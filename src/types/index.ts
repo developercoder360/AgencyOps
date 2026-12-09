@@ -57,6 +57,7 @@ export type LeadSource =
   | "Referral"
   | "Social Media"
   | "Email Campaign"
+  | "Bark"
 
 export type LeadStatus =
   | "New"
@@ -338,6 +339,8 @@ export interface Transaction {
   gateway: PaymentGateway
   saleType?: SaleType
   source?: LeadSource
+  description?: string
+  ipAddress?: string
   currency: CurrencyCode
   amount: number
   amountUsd: number
@@ -354,6 +357,7 @@ export interface MarketingSpend {
   brandId: string
   brandName: string
   source: LeadSource
+  budget?: number
   spendUsd: number
   impressions: number
   clicks: number

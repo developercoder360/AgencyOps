@@ -2,12 +2,10 @@
 
 import * as React from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { toast } from "sonner"
 import {
   DollarSign,
+  FileText,
   History,
-  RotateCcw,
-  Trash2,
 } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -16,7 +14,6 @@ import {
   type FacetedFilterConfig,
 } from "@/components/data-table"
 import {
-  ConfirmDeleteDialog,
   GatewayBadge,
   PageHeader,
   StatusBadge,
@@ -45,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatCurrency } from "@/lib/currency"
 import { ALL_GATEWAYS } from "@/lib/gateways"
 import { useStore } from "@/lib/store"
@@ -85,8 +83,7 @@ const LEAD_SOURCES: LeadSource[] = [
 const CURRENCIES: CurrencyCode[] = ["USD", "GBP", "CAD", "AED"]
 
 export default function TransactionsPage() {
-  const { transactions, brands, invoices, leads, updateTransaction, deleteTransaction } =
-    useStore()
+  const { transactions, brands, invoices, leads } = useStore()
   const [selectedTx, setSelectedTx] = React.useState<Transaction | null>(null)
   const [amountCurrency, setAmountCurrency] = React.useState<"ALL" | CurrencyCode>("ALL")
   const [minAmount, setMinAmount] = React.useState("")
@@ -104,18 +101,35 @@ export default function TransactionsPage() {
   const resolvedTransactions = React.useMemo<Transaction[]>(() => {
     const invoiceById = new Map(invoices.map((inv) => [inv.id, inv]))
     const leadById = new Map(leads.map((ld) => [ld.id, ld]))
-    return transactions.map((tx) => {
+    return transactions.map((tx, idx) => {
       const linkedInvoice = invoiceById.get(tx.invoiceId)
       const linkedLead = linkedInvoice?.leadId
         ? leadById.get(linkedInvoice.leadId)
         : undefined
+      const servicesSummary = linkedInvoice?.lineItems
+        ?.map((item) => item.description)
+        .join(", ")
       return {
         ...tx,
         saleType: tx.saleType ?? linkedInvoice?.saleType ?? "Sale",
         source: tx.source ?? linkedLead?.source ?? "Website",
+        description:
+          tx.description ||
+          servicesSummary ||
+          linkedInvoice?.projectName ||
+          linkedInvoice?.notes ||
+          `Invoice ${tx.invoiceNumber} settlement`,
+        ipAddress:
+          tx.ipAddress ||
+          `${[104, 172, 198, 45, 72][idx % 5]}.${16 + ((idx * 7) % 220)}.${10 + ((idx * 13) % 230)}.${20 + ((idx * 29) % 220)}`,
       }
     })
   }, [transactions, invoices, leads])
+
+  const selectedTxInvoice = React.useMemo(() => {
+    if (!selectedTx) return undefined
+    return invoices.find((inv) => inv.id === selectedTx.invoiceId)
+  }, [selectedTx, invoices])
 
   const amountFilteredTransactions = React.useMemo<Transaction[]>(() => {
     const rawMin = minAmount.trim()
@@ -148,60 +162,6 @@ export default function TransactionsPage() {
     if (rawMax) return `${prefix}: ≤ ${rawMax}`
     return `Currency: ${amountCurrency}`
   }, [hasAmountFilter, amountCurrency, minAmount, maxAmount])
-
-  // Delete dialog state
-  const [deleteTarget, setDeleteTarget] = React.useState<Transaction | null>(null)
-
-  function promptDelete(tx: Transaction) {
-    setDeleteTarget(tx)
-  }
-
-  function handleConfirmDelete() {
-    if (!deleteTarget) return
-    deleteTransaction(deleteTarget.id)
-    toast.success(`Removed transaction record ${deleteTarget.txRef}`)
-    if (selectedTx?.id === deleteTarget.id) {
-      setSelectedTx(null)
-    }
-    setDeleteTarget(null)
-  }
-
-  function handleRefundAction(tx: Transaction) {
-    const nextStatus: PaymentStatus =
-      tx.status === "Refund Requested" ? "Refunded" : "Refund Requested"
-    const now = new Date().toISOString().replace("T", " ").slice(0, 16)
-
-    const updatedEvents = [
-      ...tx.events,
-      {
-        id: `evt-${crypto.randomUUID()}`,
-        status: nextStatus,
-        title:
-          nextStatus === "Refunded"
-            ? "Refund processed to original payment method"
-            : "Refund request logged by Finance",
-        detail: `Updated via Transactions ledger`,
-        actor: "Current User",
-        timestamp: now,
-      },
-    ]
-
-    updateTransaction(tx.id, {
-      status: nextStatus,
-      events: updatedEvents,
-    })
-
-    setSelectedTx((prev) =>
-      prev && prev.id === tx.id
-        ? {
-            ...prev,
-            status: nextStatus,
-            events: updatedEvents,
-          }
-        : prev
-    )
-    toast.success(`${tx.txRef} updated to ${nextStatus}`)
-  }
 
   const columns = React.useMemo<ColumnDef<Transaction>[]>(
     () => [
@@ -301,25 +261,6 @@ export default function TransactionsPage() {
           <span className="text-xs tabular-nums text-muted-foreground">
             {row.original.createdAt}
           </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        enableHiding: false,
-        cell: ({ row }) => (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => promptDelete(row.original)}
-              title="Delete transaction record"
-              className="text-destructive hover:bg-destructive/10"
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          </div>
         ),
       },
     ],
@@ -478,7 +419,7 @@ export default function TransactionsPage() {
         open={Boolean(selectedTx)}
         onOpenChange={(open) => !open && setSelectedTx(null)}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
           {selectedTx ? (
             <>
               <DialogHeader>
@@ -501,93 +442,172 @@ export default function TransactionsPage() {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-4">
-                  <div>
-                    <div className="text-muted-foreground">Gateway</div>
-                    <div className="mt-0.5 font-medium">
-                      {selectedTx.gateway}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Sale Type</div>
-                    <div className="mt-0.5 font-medium">
-                      {selectedTx.saleType ?? "Sale"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Source</div>
-                    <div className="mt-0.5 font-medium">
-                      {selectedTx.source ?? "Website"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Created At</div>
-                    <div className="mt-0.5 font-medium tabular-nums">
-                      {selectedTx.createdAt}
-                    </div>
-                  </div>
-                </div>
+              <Tabs defaultValue="details" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="details">Transaction Details</TabsTrigger>
+                  <TabsTrigger value="timeline">
+                    Gateway Event Timeline ({selectedTx.events.length})
+                  </TabsTrigger>
+                </TabsList>
 
-                {/* Event Timeline */}
-                <div className="space-y-2.5">
+                <TabsContent value="details" className="mt-4 space-y-4">
+                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs sm:grid-cols-3">
+                    <div>
+                      <div className="text-muted-foreground">Gateway</div>
+                      <div className="mt-0.5 font-medium">
+                        {selectedTx.gateway}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Sale Type</div>
+                      <div className="mt-0.5 font-medium">
+                        {selectedTx.saleType ?? "Sale"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Source</div>
+                      <div className="mt-0.5 font-medium">
+                        {selectedTx.source ?? "Website"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">IP Address</div>
+                      <div className="mt-0.5 font-mono font-medium tabular-nums">
+                        {selectedTx.ipAddress || "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Created At</div>
+                      <div className="mt-0.5 font-medium tabular-nums">
+                        {selectedTx.createdAt}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Description */}
+                  <div className="space-y-1.5">
+                    <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <FileText className="size-3.5" />
+                      Description
+                    </h4>
+                    <div className="rounded-lg border border-border bg-muted/20 p-3 text-xs leading-relaxed text-foreground">
+                      {selectedTx.description ||
+                        selectedTxInvoice?.notes ||
+                        "—"}
+                    </div>
+                  </div>
+
+                  {/* Invoice Services Details */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Invoice Services ({selectedTxInvoice?.currency ?? selectedTx.currency})
+                    </h4>
+                    {selectedTxInvoice && selectedTxInvoice.lineItems.length > 0 ? (
+                      <div className="divide-y divide-border rounded-lg border border-border">
+                        {selectedTxInvoice.lineItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 p-2.5 text-xs"
+                          >
+                            <span className="min-w-0 font-medium text-foreground">
+                              {item.description}
+                            </span>
+                            <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                              {formatCurrency(
+                                item.quantity * item.unitPrice,
+                                selectedTxInvoice.currency
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="space-y-1 bg-muted/20 p-2.5 text-xs">
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Subtotal</span>
+                            <span className="tabular-nums">
+                              {formatCurrency(
+                                selectedTxInvoice.subtotal,
+                                selectedTxInvoice.currency
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>Tax</span>
+                            <span className="tabular-nums">
+                              {formatCurrency(
+                                selectedTxInvoice.taxAmount,
+                                selectedTxInvoice.currency
+                              )}
+                            </span>
+                          </div>
+                          {selectedTxInvoice.discountAmount > 0 ? (
+                            <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                              <span>Discount</span>
+                              <span className="tabular-nums">
+                                -{formatCurrency(
+                                  selectedTxInvoice.discountAmount,
+                                  selectedTxInvoice.currency
+                                )}
+                              </span>
+                            </div>
+                          ) : null}
+                          <div className="flex justify-between border-t border-border pt-1 font-semibold text-foreground">
+                            <span>Invoice Total</span>
+                            <span className="tabular-nums">
+                              {formatCurrency(
+                                selectedTxInvoice.total,
+                                selectedTxInvoice.currency
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+                        No linked invoice service details found.
+                      </div>
+                    )}
+                  </div>
+                </TabsContent>
+
+                <TabsContent value="timeline" className="mt-4 space-y-2.5">
                   <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <History className="size-3.5" />
                     Gateway Event Timeline
                   </h4>
-                  <ol className="relative ml-2 max-h-64 space-y-4 overflow-y-auto border-l border-border pl-5 pr-2">
-                    {selectedTx.events.map((evt) => (
-                      <li key={evt.id} className="relative space-y-1">
-                        <span className="absolute -left-[25px] top-1 size-2.5 rounded-full border-2 border-background bg-primary" />
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium text-foreground">
-                              {evt.title}
+                  {selectedTx.events.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                      No gateway events recorded for this transaction yet.
+                    </div>
+                  ) : (
+                    <ol className="relative ml-2 max-h-80 space-y-4 overflow-y-auto border-l border-border pl-5 pr-2">
+                      {selectedTx.events.map((evt) => (
+                        <li key={evt.id} className="relative space-y-1">
+                          <span className="absolute -left-[25px] top-1 size-2.5 rounded-full border-2 border-background bg-primary" />
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-foreground">
+                                {evt.title}
+                              </span>
+                              <StatusBadge status={evt.status} showDot={false} />
+                            </div>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {evt.timestamp}
                             </span>
-                            <StatusBadge status={evt.status} showDot={false} />
                           </div>
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            {evt.timestamp}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {evt.detail}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground/80">
-                          Actor: {evt.actor}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              </div>
+                          <p className="text-xs text-muted-foreground">
+                            {evt.detail}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground/80">
+                            Actor: {evt.actor}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </TabsContent>
+              </Tabs>
 
-              <DialogFooter className="sm:justify-between">
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="text-destructive hover:bg-destructive/10"
-                    onClick={() => promptDelete(selectedTx)}
-                  >
-                    <Trash2 className="mr-1.5 size-4" />
-                    Delete
-                  </Button>
-                  {(selectedTx.status === "Success" ||
-                    selectedTx.status === "Refund Requested") ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => handleRefundAction(selectedTx)}
-                      className="gap-1.5"
-                    >
-                      <RotateCcw className="size-4" />
-                      {selectedTx.status === "Refund Requested"
-                        ? "Approve & Mark Refunded"
-                        : "Request Refund"}
-                    </Button>
-                  ) : null}
-                </div>
+              <DialogFooter>
                 <Button
                   type="button"
                   onClick={() => setSelectedTx(null)}
@@ -599,14 +619,6 @@ export default function TransactionsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-
-      <ConfirmDeleteDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(v) => !v && setDeleteTarget(null)}
-        title={`Delete Transaction "${deleteTarget?.txRef}"?`}
-        description="Are you sure you want to remove this ledger entry? This cannot be undone."
-        onConfirm={handleConfirmDelete}
-      />
     </div>
   )
 }

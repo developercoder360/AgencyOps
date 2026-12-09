@@ -7,6 +7,8 @@ export {
   PRIORITY_META,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  formatSingleDate,
+  getEntityInitials,
   getTodayIsoFromNow,
   useClientNow,
 } from "./types"

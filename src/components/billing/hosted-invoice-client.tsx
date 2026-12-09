@@ -107,6 +107,11 @@ export function HostedInvoiceClient({ invoice }: { invoice: Invoice }) {
         gateway: invoice.gateway,
         saleType: invoice.saleType ?? "Sale",
         source: linkedLead?.source ?? "Website",
+        description:
+          invoice.lineItems.map((item) => item.description).join(", ") ||
+          invoice.projectName ||
+          invoice.invoiceNumber,
+        ipAddress: "104.28.42.19",
         currency: invoice.currency,
         amount: invoice.total,
         amountUsd: toUsd(invoice.total, invoice.currency),

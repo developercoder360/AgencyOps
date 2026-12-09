@@ -63,6 +63,7 @@ export const LEAD_SOURCES: LeadSource[] = [
   "Referral",
   "Social Media",
   "Email Campaign",
+  "Bark",
 ]
 
 const leadSchema = z
@@ -79,6 +80,7 @@ const leadSchema = z
       "Referral",
       "Social Media",
       "Email Campaign",
+      "Bark",
     ]),
     address: z.string().optional(),
     city: z.string().min(1, "Select a city"),

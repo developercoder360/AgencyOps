@@ -285,6 +285,19 @@ export function migrateTransaction(
     tx.source =
       linkedLead?.source ?? DEFAULT_LEAD_SOURCES[index % DEFAULT_LEAD_SOURCES.length]
   }
+  if (!tx.description) {
+    const lineSummary = linkedInvoice?.lineItems
+      ?.map((item) => item.description)
+      .join(", ")
+    tx.description =
+      lineSummary ||
+      linkedInvoice?.projectName ||
+      linkedInvoice?.notes ||
+      `Invoice ${typeof tx.invoiceNumber === "string" ? tx.invoiceNumber : ""} settlement`
+  }
+  if (!tx.ipAddress) {
+    tx.ipAddress = `${[104, 172, 198, 45, 72][index % 5]}.${16 + ((index * 7) % 220)}.${10 + ((index * 13) % 230)}.${20 + ((index * 29) % 220)}`
+  }
   return tx as unknown as Transaction
 }
 

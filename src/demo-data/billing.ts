@@ -261,6 +261,11 @@ function generateBilling() {
         })
       }
 
+      const txIpAddress = `${[104, 172, 198, 45, 72][i % 5]}.${16 + ((i * 7) % 220)}.${10 + ((i * 13) % 230)}.${20 + ((i * 29) % 220)}`
+      const txDescription = `${client.company} — ${lineItems
+        .map((item) => item.description)
+        .join(", ")}`
+
       transactions.push({
         id: `tx-${i + 1}`,
         txRef: `TXN-${88200 + i}`,
@@ -272,6 +277,8 @@ function generateBilling() {
         gateway,
         saleType: i % 3 === 0 ? "Upsell" : "Sale",
         source: LEAD_SOURCES[i % LEAD_SOURCES.length],
+        description: txDescription,
+        ipAddress: txIpAddress,
         currency,
         amount: total,
         amountUsd: toUsd(total, currency),

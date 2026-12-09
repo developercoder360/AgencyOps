@@ -90,6 +90,7 @@ export interface DataTableProps<TData, TValue> {
   searchPlaceholder?: string
   facetedFilters?: FacetedFilterConfig[]
   dateField?: keyof TData | ((row: TData) => string)
+  dateRangeLabel?: string
   exportModule?: string
   onRowClick?: (row: TData) => void
   isLoading?: boolean
@@ -109,6 +110,7 @@ export function DataTable<TData, TValue>({
   searchPlaceholder = "Search records...",
   facetedFilters = [],
   dateField,
+  dateRangeLabel = "Date range",
   exportModule = "Records",
   onRowClick,
   isLoading = false,
@@ -317,7 +319,9 @@ export function DataTable<TData, TValue>({
             const col = table.getColumn(filter.columnId)
             if (!col) return null
             const selected = (col.getFilterValue() as string[] | undefined) ?? []
-            const facets = col.getFacetedUniqueValues()
+            const facets = col.accessorFn
+              ? col.getFacetedUniqueValues()
+              : new Map()
 
             return (
               <FacetedFilterPopover
@@ -352,7 +356,7 @@ export function DataTable<TData, TValue>({
                             "MMM d"
                           )}`
                         : format(dateRange.from, "MMM d, yyyy")
-                      : "Date range"}
+                      : dateRangeLabel}
                   </span>
                 </Button>
               </PopoverTrigger>
