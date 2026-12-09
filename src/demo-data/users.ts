@@ -12,6 +12,7 @@ const ALL_MODULES: PermissionModule[] = [
   "marketing",
   "projects",
   "tasks",
+  "qa",
   "chats",
   "hrm",
   "users",
@@ -41,13 +42,13 @@ function buildPermissions(role: Role): Record<PermissionModule, ModulePermission
       ["dashboard", "brands", "leads", "signups", "invoices", "transactions", "marketing", "projects", "chats", "exports"].includes(mod)
     const isPm =
       role === "Project Admin" &&
-      ["dashboard", "leads", "projects", "tasks", "chats", "teams", "exports"].includes(mod)
+      ["dashboard", "leads", "projects", "tasks", "qa", "chats", "teams", "exports"].includes(mod)
     const isDev =
       role === "Designer/Developer" &&
       ["dashboard", "projects", "tasks", "chats"].includes(mod)
     const isQa =
       role === "QA Reviewer" &&
-      ["dashboard", "projects", "tasks", "chats", "exports"].includes(mod)
+      ["dashboard", "projects", "tasks", "qa", "chats", "exports"].includes(mod)
     const isHr =
       role === "HR Manager" &&
       ["dashboard", "hrm", "users", "teams", "cities", "exports", "settings"].includes(mod)

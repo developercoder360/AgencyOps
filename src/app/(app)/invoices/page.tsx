@@ -9,74 +9,24 @@ import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { toast } from "sonner"
-import {
-  Copy,
-  ExternalLink,
-  FileText,
-  Paperclip,
-  Plus,
-  Trash2,
-} from "lucide-react"
-import {
-  DataTable,
-  DataTableColumnHeader,
-  type FacetedFilterConfig,
-} from "@/components/data-table"
-import {
-  ConfirmDeleteDialog,
-  GatewayBadge,
-  PageHeader,
-  StatusBadge,
-} from "@/components/shared"
+import { Copy, ExternalLink, FileText, Paperclip, Plus, Trash2 } from "lucide-react"
+import { DataTable, DataTableColumnHeader, type FacetedFilterConfig } from "@/components/data-table"
+import { ConfirmDeleteDialog, GatewayBadge, PageHeader, StatusBadge } from "@/components/shared"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { formatCurrency, formatUsdEquivalent } from "@/lib/currency"
 import { useStore } from "@/lib/store"
-import type {
-  Brand,
-  CurrencyCode,
-  Invoice,
-  PaymentGateway,
-  PaymentStatus,
-} from "@/types"
+import type { Brand, CurrencyCode, Invoice, PaymentGateway, PaymentStatus } from "@/types"
 
-const GATEWAYS: PaymentGateway[] = [
-  "Stripe",
-  "Square",
-  "Authorize.Net",
-  "NMI",
-  "Bank Transfer",
-]
+const GATEWAYS: PaymentGateway[] = ["Stripe", "Square", "Authorize.Net", "NMI", "Bank Transfer"]
 
-const INVOICE_STATUSES: PaymentStatus[] = [
-  "Created",
-  "Viewed",
-  "Processing",
-  "Success",
-  "Denied",
-  "Refund Requested",
-  "Refunded",
-  "Chargeback",
-]
+const INVOICE_STATUSES: PaymentStatus[] = ["Created", "Viewed", "Processing", "Success", "Denied", "Refund Requested", "Refunded", "Chargeback"]
 
 const lineItemSchema = z.object({
   description: z.string().min(2, "Item description required"),
@@ -157,7 +107,7 @@ export default function InvoicesPage() {
         ? `${window.location.origin}/invoice/${invoice.id}`
         : `/invoice/${invoice.id}`
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(url).catch(() => {})
+      navigator.clipboard.writeText(url).catch(() => { })
     }
     toast.success(`Copied payment link for ${invoice.invoiceNumber}`)
   }

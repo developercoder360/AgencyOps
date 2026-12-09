@@ -84,6 +84,7 @@ export type PermissionModule =
   | "marketing"
   | "projects"
   | "tasks"
+  | "qa"
   | "chats"
   | "hrm"
   | "users"
@@ -603,3 +604,89 @@ export interface AppNotification {
 
 export * from "./files"
 export * from "./tasks"
+
+export type QAReviewStatus =
+  | "Pending Review"
+  | "Under Review"
+  | "Approved"
+  | "Changes Required"
+  | "Rejected"
+
+export interface QAReviewRecord {
+  id: string
+  targetType: "task" | "revision"
+  taskId: string
+  revisionId?: string
+  projectId: string
+  status: QAReviewStatus
+  previousStatus?: QAReviewStatus
+  reviewerId: string
+  reviewerName: string
+  checklist: Record<string, boolean>
+  comment?: string
+  flaggedItems?: string[]
+  reviewedAt: string
+  updatedAt: string
+}
+
+export type QADiscrepancyStatus =
+  | "Open"
+  | "In Progress"
+  | "Resolved"
+  | "Dismissed"
+
+export type QADiscrepancyCategory =
+  | "Incorrect Client Name"
+  | "Incorrect Project Association"
+  | "Missing Task Description"
+  | "Missing Attachments"
+  | "Incorrect Assignee"
+  | "Incorrect Dates"
+  | "Revision Not Opening"
+  | "Missing Revision Information"
+  | "Incorrect Task Timeline"
+  | "Other"
+
+export interface QADiscrepancyComment {
+  id: string
+  authorId: string
+  authorName: string
+  text: string
+  createdAt: string
+}
+
+export interface QADiscrepancy {
+  id: string
+  code: string
+  title: string
+  category: QADiscrepancyCategory
+  description: string
+  targetType: "project" | "task" | "revision"
+  projectId: string
+  taskId?: string
+  revisionId?: string
+  assignedToId: string
+  assignedToName: string
+  reportedById: string
+  reportedByName: string
+  status: QADiscrepancyStatus
+  attachments: string[]
+  comments: QADiscrepancyComment[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface QAActivityLog {
+  id: string
+  actorId: string
+  actorName: string
+  action: string
+  targetType: "project" | "task" | "revision" | "discrepancy"
+  targetId: string
+  targetLabel: string
+  previousStatus?: string
+  newStatus?: string
+  flaggedInfo?: string
+  comment?: string
+  timestamp: string
+}
