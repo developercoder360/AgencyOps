@@ -185,9 +185,12 @@ export interface City {
 
 export interface StaffUser {
   id: string
+  empId?: string
   name: string
+  pseudoName?: string
   email: string
   role: Role
+  designation?: string
   department: string
   teamId: string
   teamName: string
@@ -195,6 +198,9 @@ export interface StaffUser {
   avatarInitials: string
   avatarColor: string
   phone: string
+  address?: string
+  about?: string
+  shift?: string
   city: string
   timezone: string
   status: "Active" | "Inactive" | "On Leave"
