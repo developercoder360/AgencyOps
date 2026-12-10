@@ -2,6 +2,7 @@ import { isOfflineMerchant } from "@/lib/gateways"
 import type {
   Brand,
   City,
+  Department,
   Invoice,
   Lead,
   LeadSource,
@@ -18,6 +19,7 @@ import {
   STORE_STORAGE_KEY,
   STORE_VERSION,
   type StoreData,
+  type Team,
 } from "./types"
 import { sanitizeDoc } from "@/components/ui/rich-text-editor"
 
@@ -407,11 +409,54 @@ export function loadStoredData(): StoreData {
     const rawProjects = Array.isArray(parsed.projects) ? parsed.projects : base.projects
     const migratedProjects = rawProjects.map(migrateProject)
 
+    const rawTeams: Team[] = Array.isArray(parsed.teams) ? parsed.teams : base.teams
+    const rawDepartments: Department[] = Array.isArray(parsed.departments)
+      ? parsed.departments
+      : base.departments
+
+    // Derive missing departments from legacy teams if upgrading from < v6
+    const deptByName = new Map<string, Department>()
+    for (const d of rawDepartments) {
+      deptByName.set(d.name.toLowerCase(), d)
+    }
+    const derivedDepartments: Department[] = [...rawDepartments]
+    const migratedTeams: Team[] = rawTeams.map((t) => {
+      const leadIds =
+        Array.isArray(t.leadIds) && t.leadIds.length > 0
+          ? t.leadIds
+          : t.leadId
+            ? [t.leadId]
+            : []
+      if (t.departmentId && derivedDepartments.some((d) => d.id === t.departmentId)) {
+        return { ...t, leadIds }
+      }
+      const deptName = (t.department || "General").trim()
+      let dept = deptByName.get(deptName.toLowerCase())
+      if (!dept) {
+        const fallbackHead = leadIds[0] || t.leadId || rawUsers[0]?.id || "usr-admin"
+        dept = {
+          id: `dept-${derivedDepartments.length + 1}`,
+          name: deptName,
+          headIds: fallbackHead ? [fallbackHead] : [],
+          createdAt: t.createdAt || new Date().toISOString().slice(0, 10),
+        }
+        deptByName.set(deptName.toLowerCase(), dept)
+        derivedDepartments.push(dept)
+      }
+      return {
+        ...t,
+        leadIds,
+        departmentId: dept.id,
+        department: dept.name,
+      }
+    })
+
     const result: StoreData = {
       version: STORE_VERSION,
       brands: migratedBrands,
       cities: Array.isArray(parsed.cities) ? parsed.cities : base.cities,
-      teams: Array.isArray(parsed.teams) ? parsed.teams : base.teams,
+      departments: derivedDepartments,
+      teams: migratedTeams,
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
       leads: migratedLeads,
       signups: migratedSignUps,

@@ -1,4 +1,4 @@
-import type { Brand, City, Team } from "@/types"
+import type { Brand, City, Department, Team } from "@/types"
 
 export const MOCK_BRANDS: Brand[] = [
   {
@@ -178,13 +178,54 @@ export const MOCK_BRANDS: Brand[] = [
   },
 ]
 
+export const MOCK_DEPARTMENTS: Department[] = [
+  {
+    id: "dept-1",
+    name: "Design & Engineering",
+    headIds: ["usr-3"],
+    createdAt: "2023-03-01",
+  },
+  {
+    id: "dept-2",
+    name: "Creative Studio",
+    headIds: ["usr-9"],
+    createdAt: "2023-06-15",
+  },
+  {
+    id: "dept-3",
+    name: "Growth Marketing",
+    headIds: ["usr-2"],
+    createdAt: "2024-02-01",
+  },
+  {
+    id: "dept-4",
+    name: "QA & Operations",
+    headIds: ["usr-5"],
+    createdAt: "2023-08-10",
+  },
+  {
+    id: "dept-5",
+    name: "Revenue",
+    headIds: ["usr-2", "usr-1"],
+    createdAt: "2023-02-20",
+  },
+  {
+    id: "dept-6",
+    name: "Human Resources",
+    headIds: ["usr-6"],
+    createdAt: "2023-01-10",
+  },
+]
+
 export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-1",
     name: "Web & UI Engineering",
+    departmentId: "dept-1",
     department: "Design & Engineering",
     leadId: "usr-4",
-    leadName: "Aria Chen",
+    leadIds: ["usr-4", "usr-7"],
+    leadName: "Aria Chen, Liam Gallagher",
     memberIds: ["usr-4", "usr-7", "usr-8", "usr-13"],
     brandIds: ["brd-1", "brd-4"],
     activeProjects: 14,
@@ -193,10 +234,12 @@ export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-2",
     name: "Brand & Visual Identity",
+    departmentId: "dept-2",
     department: "Creative Studio",
-    leadId: "usr-9",
-    leadName: "Lucas Meyer",
-    memberIds: ["usr-9", "usr-10", "usr-14"],
+    leadId: "usr-10",
+    leadIds: ["usr-10"],
+    leadName: "Mei Lin",
+    memberIds: ["usr-10", "usr-14"],
     brandIds: ["brd-2", "brd-5"],
     activeProjects: 11,
     createdAt: "2023-06-15",
@@ -204,10 +247,12 @@ export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-3",
     name: "Growth, SEO & Paid Media",
+    departmentId: "dept-3",
     department: "Growth Marketing",
-    leadId: "usr-2",
-    leadName: "Elena Rostova",
-    memberIds: ["usr-2", "usr-11", "usr-12", "usr-15"],
+    leadId: "usr-11",
+    leadIds: ["usr-11"],
+    leadName: "Mateo Silva",
+    memberIds: ["usr-11", "usr-12", "usr-15"],
     brandIds: ["brd-3", "brd-4", "brd-5"],
     activeProjects: 9,
     createdAt: "2024-02-01",
@@ -215,10 +260,12 @@ export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-4",
     name: "Quality Assurance & Release",
+    departmentId: "dept-4",
     department: "QA & Operations",
-    leadId: "usr-5",
-    leadName: "Tariq Al-Mansoor",
-    memberIds: ["usr-5", "usr-16"],
+    leadId: "usr-16",
+    leadIds: ["usr-16"],
+    leadName: "Hannah Abbott",
+    memberIds: ["usr-16"],
     brandIds: ["brd-1", "brd-2", "brd-3", "brd-4", "brd-5"],
     activeProjects: 18,
     createdAt: "2023-08-10",
@@ -226,10 +273,12 @@ export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-5",
     name: "Account Management & Sales",
+    departmentId: "dept-5",
     department: "Revenue",
-    leadId: "usr-2",
-    leadName: "Elena Rostova",
-    memberIds: ["usr-2", "usr-17", "usr-18"],
+    leadId: "usr-17",
+    leadIds: ["usr-17"],
+    leadName: "Noah Sterling",
+    memberIds: ["usr-17", "usr-18"],
     brandIds: ["brd-1", "brd-2", "brd-3", "brd-4", "brd-5"],
     activeProjects: 12,
     createdAt: "2023-02-20",
@@ -237,10 +286,12 @@ export const MOCK_TEAMS: Team[] = [
   {
     id: "tm-6",
     name: "People & Operations",
+    departmentId: "dept-6",
     department: "Human Resources",
-    leadId: "usr-6",
-    leadName: "Nadia Kapoor",
-    memberIds: ["usr-1", "usr-3", "usr-6"],
+    leadId: "usr-1",
+    leadIds: ["usr-1"],
+    leadName: "Marcus Vance",
+    memberIds: ["usr-1", "usr-3"],
     brandIds: ["brd-1", "brd-2", "brd-3", "brd-4", "brd-5"],
     activeProjects: 4,
     createdAt: "2023-01-10",

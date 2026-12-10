@@ -159,11 +159,20 @@ export interface Brand {
   merchantKeys?: BrandMerchantKeys
 }
 
+export interface Department {
+  id: string
+  name: string
+  headIds: string[]
+  createdAt: string
+}
+
 export interface Team {
   id: string
   name: string
+  departmentId: string
   department: string
   leadId: string
+  leadIds: string[]
   leadName: string
   memberIds: string[]
   brandIds: string[]

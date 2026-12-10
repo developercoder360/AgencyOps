@@ -18,6 +18,20 @@ export function checkBrandDeletion(_store: StoreData, _brandId: string): Deletio
 }
 
 /**
+ * Department deletion rule: BLOCK if it still contains teams.
+ */
+export function checkDepartmentDeletion(store: StoreData, departmentId: string): DeletionCheckResult {
+  const linkedTeams = store.teams.filter((t) => t.departmentId === departmentId).length
+  if (linkedTeams > 0) {
+    return {
+      allowed: false,
+      reason: `Cannot delete department: ${linkedTeams} team${linkedTeams === 1 ? "" : "s"} belong to this department. Remove or reassign them first.`,
+    }
+  }
+  return { allowed: true }
+}
+
+/**
  * Team deletion rule: BLOCK if referenced by active staff users.
  */
 export function checkTeamDeletion(store: StoreData, teamId: string): DeletionCheckResult {

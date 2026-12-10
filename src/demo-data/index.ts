@@ -1,5 +1,5 @@
 import { MOCK_INVOICES, MOCK_TRANSACTIONS } from "./billing"
-import { MOCK_BRANDS, MOCK_CITIES, MOCK_TEAMS } from "./brands"
+import { MOCK_BRANDS, MOCK_CITIES, MOCK_DEPARTMENTS, MOCK_TEAMS } from "./brands"
 import { MOCK_CHAT_THREADS } from "./chats"
 import { MOCK_EXPORT_LOGS } from "./exports"
 import {
@@ -71,6 +71,7 @@ export function getDemoDataset(): StoreData {
     version: 1,
     brands: JSON.parse(JSON.stringify(MOCK_BRANDS)),
     cities: JSON.parse(JSON.stringify(MOCK_CITIES)),
+    departments: JSON.parse(JSON.stringify(MOCK_DEPARTMENTS)),
     teams: JSON.parse(JSON.stringify(MOCK_TEAMS)),
     users: JSON.parse(JSON.stringify(MOCK_USERS)),
     leads: JSON.parse(JSON.stringify(MOCK_LEADS)),
