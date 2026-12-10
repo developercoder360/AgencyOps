@@ -14,6 +14,7 @@ import {
 import {
   checkBrandDeletion,
   checkCityDeletion,
+  checkDepartmentDeletion,
   checkInvoiceDeletion,
   checkLeadDeletion,
   checkLeaveTypeDeletion,
@@ -34,6 +35,7 @@ import type {
   ChatMessage,
   ChatThread,
   City,
+  Department,
   ExportLog,
   Holiday,
   Invoice,
@@ -46,6 +48,7 @@ import type {
   ProjectFile,
   QAReviewEvent,
   RevisionPriority,
+  RevisionCategory,
   RevisionStatus,
   RevisionType,
   ShiftSchedule,
@@ -213,6 +216,83 @@ export class StoreManager {
     return { allowed: true }
   }
 
+  // --- Department Actions ---
+  public createDepartment(
+    department: Omit<Department, "id" | "createdAt"> & { id?: string; createdAt?: string }
+  ): Department {
+    const newDept: Department = {
+      ...department,
+      id: department.id?.trim() || `dept-${crypto.randomUUID().slice(0, 8)}`,
+      createdAt: department.createdAt || new Date().toISOString().slice(0, 10),
+    }
+    this.setAndPersist((s) => ({
+      ...s,
+      departments: [...s.departments, newDept],
+    }))
+    return newDept
+  }
+
+  public updateDepartment(id: string, updates: Partial<Department>): void {
+    const existing = this.data.departments.find((d) => d.id === id)
+    const nextName = updates.name?.trim()
+    const nextHeadIds = updates.headIds
+    this.setAndPersist((s) => ({
+      ...s,
+      departments: s.departments.map((d) => (d.id === id ? { ...d, ...updates } : d)),
+      teams: s.teams.map((t) => {
+        if (t.departmentId !== id) return t
+        let updatedTeam =
+          nextName && existing && nextName !== existing.name
+            ? { ...t, department: nextName }
+            : t
+        // Enforce: HOD cannot be a member or team lead of a team in their department
+        if (nextHeadIds && nextHeadIds.length > 0) {
+          const headSet = new Set(nextHeadIds)
+          const filteredMembers = updatedTeam.memberIds.filter((uid) => !headSet.has(uid))
+          const currentLeadIds =
+            updatedTeam.leadIds && updatedTeam.leadIds.length > 0
+              ? updatedTeam.leadIds
+              : updatedTeam.leadId
+                ? [updatedTeam.leadId]
+                : []
+          const filteredLeads = currentLeadIds.filter((uid) => !headSet.has(uid))
+          const leadUsers = s.users.filter((u) => filteredLeads.includes(u.id))
+          updatedTeam = {
+            ...updatedTeam,
+            memberIds: filteredMembers,
+            leadIds: filteredLeads,
+            leadId: filteredLeads[0] ?? "",
+            leadName:
+              leadUsers.length > 0
+                ? leadUsers.map((u) => u.name).join(", ")
+                : "Unassigned",
+          }
+        }
+        return updatedTeam
+      }),
+      users:
+        nextName && existing && nextName !== existing.name
+          ? s.users.map((u) => {
+              const userTeam = s.teams.find((t) => t.id === u.teamId)
+              if (userTeam?.departmentId === id || u.department === existing.name) {
+                return { ...u, department: nextName }
+              }
+              return u
+            })
+          : s.users,
+    }))
+  }
+
+  public deleteDepartment(id: string): DeletionCheckResult {
+    const check = checkDepartmentDeletion(this.data, id)
+    if (!check.allowed) return check
+    this.setAndPersist((s) => ({
+      ...s,
+      departments: s.departments.filter((d) => d.id !== id),
+    }))
+    return { allowed: true }
+  }
+
   // --- Team Actions ---
   public createTeam(team: Omit<Team, "id" | "createdAt"> & { id?: string; createdAt?: string }): Team {
     const newTeam: Team = {
@@ -231,9 +311,18 @@ export class StoreManager {
     this.setAndPersist((s) => ({
       ...s,
       teams: s.teams.map((t) => (t.id === id ? { ...t, ...updates } : t)),
-      users: updates.name
-        ? s.users.map((u) => (u.teamId === id ? { ...u, teamName: updates.name! } : u))
-        : s.users,
+      users:
+        updates.name || updates.department
+          ? s.users.map((u) =>
+              u.teamId === id
+                ? {
+                    ...u,
+                    teamName: updates.name ?? u.teamName,
+                    department: updates.department ?? u.department,
+                  }
+                : u
+            )
+          : s.users,
     }))
   }
 
@@ -245,6 +334,63 @@ export class StoreManager {
       teams: s.teams.filter((t) => t.id !== id),
     }))
     return { allowed: true }
+  }
+
+  public addTeamMember(teamId: string, userId: string): void {
+    this.setAndPersist((s) => {
+      const targetTeam = s.teams.find((t) => t.id === teamId)
+      if (!targetTeam) return s
+      if (targetTeam.memberIds.includes(userId)) return s
+      return {
+        ...s,
+        teams: s.teams.map((t) =>
+          t.id === teamId ? { ...t, memberIds: [...t.memberIds, userId] } : t
+        ),
+        users: s.users.map((u) =>
+          u.id === userId && !u.teamId
+            ? {
+                ...u,
+                teamId: targetTeam.id,
+                teamName: targetTeam.name,
+                department: targetTeam.department,
+              }
+            : u
+        ),
+      }
+    })
+  }
+
+  public removeTeamMember(teamId: string, userId: string): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      teams: s.teams.map((t) => {
+        if (t.id !== teamId) return t
+        const nextMembers = t.memberIds.filter((id) => id !== userId)
+        const currentLeadIds =
+          t.leadIds && t.leadIds.length > 0
+            ? t.leadIds
+            : t.leadId
+              ? [t.leadId]
+              : []
+        const nextLeadIds = currentLeadIds.filter((id) => id !== userId)
+        const leadUsers = s.users.filter((u) => nextLeadIds.includes(u.id))
+        return {
+          ...t,
+          memberIds: nextMembers,
+          leadIds: nextLeadIds,
+          leadId: nextLeadIds[0] ?? "",
+          leadName:
+            leadUsers.length > 0
+              ? leadUsers.map((u) => u.name).join(", ")
+              : "Unassigned",
+        }
+      }),
+      users: s.users.map((u) =>
+        u.id === userId && u.teamId === teamId
+          ? { ...u, teamId: "", teamName: "Unassigned" }
+          : u
+      ),
+    }))
   }
 
   // --- User Actions ---
@@ -359,7 +505,7 @@ export class StoreManager {
     const newSignUp: SignUp = {
       ...signup,
       id: signup.id || `sgn-${crypto.randomUUID().slice(0, 8)}`,
-      createdAt: signup.createdAt || new Date().toISOString().slice(0, 10),
+      createdAt: signup.createdAt || new Date().toISOString().replace("T", " ").slice(0, 16),
     }
     this.setAndPersist((s) => ({
       ...s,
@@ -452,11 +598,20 @@ export class StoreManager {
   ): Invoice {
     const invoiceNumber =
       inv.invoiceNumber || `INV-2026-${String(this.data.invoices.length + 1060).padStart(4, "0")}`
+    const nowTimestamp = new Date().toISOString().replace("T", " ").slice(0, 16)
+    const creatorName =
+      inv.createdBy ||
+      this.data.users.find((u) => u.id === inv.salesRepId)?.name ||
+      this.data.users[0]?.name ||
+      "Marcus Vance"
     const newInvoice: Invoice = {
       ...inv,
+      saleType: inv.saleType || "Sale",
       id: inv.id || `inv-${crypto.randomUUID().slice(0, 8)}`,
       invoiceNumber,
-      issuedAt: inv.issuedAt || new Date().toISOString().slice(0, 10),
+      issuedAt: inv.issuedAt || nowTimestamp.slice(0, 10),
+      createdAt: inv.createdAt || nowTimestamp,
+      createdBy: creatorName,
     }
     this.setAndPersist((s) => ({
       ...s,
@@ -855,6 +1010,7 @@ export class StoreManager {
     revisionData: {
       type?: RevisionType
       title: string
+      category?: RevisionCategory
       details?: Record<string, unknown>
       assigneeIds?: string[]
       priority?: RevisionPriority
@@ -904,6 +1060,7 @@ export class StoreManager {
             type: revType,
             number: nextNum,
             title: revisionData.title.trim(),
+            category: revisionData.category,
             details: revisionData.details || { type: "doc", content: [{ type: "paragraph" }] },
             assigneeIds: revisionData.assigneeIds || [],
             priority: revisionData.priority || "regular",
@@ -1504,7 +1661,18 @@ export class StoreManager {
       ...s,
       tasks: s.tasks.map((t) => {
         if (t.id !== taskId) return t
-        const nextStatus = review.outcome === "Pass" ? "Complete" : "Re-Draw"
+        const nextQaStatus = review.outcome === "Pass" ? "QA Pass" : "QA Failed"
+        const prevQaStatus =
+          t.qaStatus ??
+          (t.status === "QA Review"
+            ? "Under QA Review"
+            : t.qaHistory?.[0]?.outcome === "Pass"
+              ? "QA Pass"
+              : t.qaHistory?.[0]?.outcome === "Fail"
+                ? "QA Failed"
+                : t.status === "Complete"
+                  ? "QA Pass"
+                  : "Not Reviewed")
         const newEvidence: AttachmentFile[] =
           review.outcome === "Fail" && review.evidenceNames?.length
             ? review.evidenceNames
@@ -1531,10 +1699,10 @@ export class StoreManager {
           action:
             review.outcome === "Pass"
               ? "passed QA review"
-              : `failed QA review (${review.category || "Quality"})`,
-          field: "Status",
-          fromValue: t.status,
-          toValue: nextStatus,
+              : "failed QA review",
+          field: "QA Status",
+          fromValue: prevQaStatus,
+          toValue: nextQaStatus,
           detail: [
             review.reason,
             redFlagNames.length > 0 ? `Red-flagged: ${redFlagNames.join(", ")}` : "",
@@ -1546,7 +1714,7 @@ export class StoreManager {
 
         return {
           ...t,
-          status: nextStatus,
+          qaStatus: nextQaStatus,
           qaHistory: [event, ...t.qaHistory],
           evidenceFiles: [...t.evidenceFiles, ...newEvidence],
           redFlaggedUserIds:

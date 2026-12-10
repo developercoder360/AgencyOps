@@ -23,6 +23,12 @@ export type TaskStatus =
   | "Re-Draw"
   | "Complete"
 
+export type TaskQaStatus =
+  | "Not Reviewed"
+  | "Under QA Review"
+  | "QA Pass"
+  | "QA Failed"
+
 export type TaskPriority = "Regular" | "High" | "Urgent"
 
 export type PaymentStatus =
@@ -31,6 +37,7 @@ export type PaymentStatus =
   | "Processing"
   | "Success"
   | "Denied"
+  | "Expired"
   | "Refund Requested"
   | "Refunded"
   | "Chargeback"
@@ -56,6 +63,7 @@ export type LeadSource =
   | "Referral"
   | "Social Media"
   | "Email Campaign"
+  | "Bark"
 
 export type LeadStatus =
   | "New"
@@ -71,6 +79,11 @@ export type PaymentGateway =
   | "Authorize.Net"
   | "NMI"
   | "Bank Transfer"
+  | "ACH Routing"
+  | "Zelle"
+  | "Wise"
+
+export type SaleType = "Sale" | "Upsell"
 
 export type PermissionModule =
   | "dashboard"
@@ -98,12 +111,42 @@ export interface ModulePermissions {
   export: boolean
 }
 
+export interface StripeMerchantKeys {
+  publishableKey?: string
+  secretKey?: string
+}
+
+export interface AuthorizeNetMerchantKeys {
+  merchantId?: string
+  transactionKey?: string
+  loginId?: string
+}
+
+export interface NmiMerchantKeys {
+  dataTokenizationKey?: string
+  securityKey?: string
+}
+
+export interface SquareMerchantKeys {
+  applicationId?: string
+  accessToken?: string
+  locationId?: string
+}
+
+export interface BrandMerchantKeys {
+  stripe?: StripeMerchantKeys
+  authorizeNet?: AuthorizeNetMerchantKeys
+  nmi?: NmiMerchantKeys
+  square?: SquareMerchantKeys
+}
+
 export interface Brand {
   id: string
   name: string
   slug: string
   domain: string
-  tagline: string
+  address: string
+  tagline?: string
   primaryColor: string
   logoText: string
   logoUrl?: string
@@ -113,13 +156,23 @@ export interface Brand {
   monthlyRevenueUsd: number
   status: "Active" | "Inactive"
   createdAt: string
+  merchantKeys?: BrandMerchantKeys
+}
+
+export interface Department {
+  id: string
+  name: string
+  headIds: string[]
+  createdAt: string
 }
 
 export interface Team {
   id: string
   name: string
+  departmentId: string
   department: string
   leadId: string
+  leadIds: string[]
   leadName: string
   memberIds: string[]
   brandIds: string[]
@@ -141,9 +194,12 @@ export interface City {
 
 export interface StaffUser {
   id: string
+  empId?: string
   name: string
+  pseudoName?: string
   email: string
   role: Role
+  designation?: string
   department: string
   teamId: string
   teamName: string
@@ -151,6 +207,9 @@ export interface StaffUser {
   avatarInitials: string
   avatarColor: string
   phone: string
+  address?: string
+  about?: string
+  shift?: string
   city: string
   timezone: string
   status: "Active" | "Inactive" | "On Leave"
@@ -176,17 +235,23 @@ export interface Lead {
   name: string
   email: string
   phone: string
-  company: string
+  company?: string
   brandId: string
   brandName: string
   source: LeadSource
+  address?: string
   city: string
+  state?: string
+  zipCode?: string
   country: string
-  estimatedValue: number
+  services?: string[]
+  estimatedValue?: number
   currency: CurrencyCode
-  status: LeadStatus
+  status?: LeadStatus
   assignedStaffIds: string[]
+  clientPassword?: string
   createdAt: string
+  description?: string
   notes: string
   assignmentHistory: LeadAssignmentEvent[]
 }
@@ -200,10 +265,16 @@ export interface SignUp {
   brandId: string
   brandName: string
   serviceInterest: string
+  services?: string[]
   source: LeadSource
   city: string
+  state?: string
+  zipCode?: string
+  country?: string
+  referralUrl?: string
   ipAddress: string
   utmCampaign: string
+  assignedStaffIds?: string[]
   convertedToLead: boolean
   leadId?: string
   createdAt: string
@@ -227,9 +298,19 @@ export interface InvoiceLineItem {
   unitPrice: number
 }
 
+export interface InvoiceBillingDetails {
+  addressLine1?: string
+  addressLine2?: string
+  city?: string
+  state?: string
+  country?: string
+  zipCode?: string
+}
+
 export interface Invoice {
   id: string
   invoiceNumber: string
+  transactionId?: string
   clientName: string
   clientEmail: string
   clientCompany: string
@@ -237,7 +318,9 @@ export interface Invoice {
   brandName: string
   projectId?: string
   projectName?: string
+  leadId?: string
   gateway: PaymentGateway
+  saleType?: SaleType
   currency: CurrencyCode
   lineItems: InvoiceLineItem[]
   subtotal: number
@@ -248,8 +331,11 @@ export interface Invoice {
   status: PaymentStatus
   dueDate: string
   issuedAt: string
+  createdAt?: string
+  createdBy?: string
   paidAt?: string
   salesRepId: string
+  billingDetails?: InvoiceBillingDetails
   attachments: AttachmentFile[]
   notes?: string
 }
@@ -272,6 +358,10 @@ export interface Transaction {
   brandId: string
   brandName: string
   gateway: PaymentGateway
+  saleType?: SaleType
+  source?: LeadSource
+  description?: string
+  ipAddress?: string
   currency: CurrencyCode
   amount: number
   amountUsd: number
@@ -288,6 +378,7 @@ export interface MarketingSpend {
   brandId: string
   brandName: string
   source: LeadSource
+  budget?: number
   spendUsd: number
   impressions: number
   clicks: number
@@ -318,6 +409,7 @@ export interface Project {
   clientCompany: string
   brandId: string
   brandName: string
+  leadId?: string
   category:
     | "Web Design"
     | "Logo & Branding"
@@ -349,18 +441,30 @@ export type RevisionStatus =
 
 export type RevisionType = "revision" | "redraw"
 export type RevisionPriority = "regular" | "high" | "urgent"
+export type RevisionCategory =
+  | "Design"
+  | "Content"
+  | "Branding"
+  | "Bug"
+  | "Client Feedback"
+  | "Technical"
+  | "Other"
 
 export interface TaskRevision {
   id: string
   type: RevisionType
   number: number
   title: string
+  category?: RevisionCategory
   details: Record<string, unknown>
   assigneeIds: string[]
   priority: RevisionPriority
   flaggedUserIds: string[]
   dueDate?: string
   status: RevisionStatus
+  resolved?: boolean
+  resolvedByName?: string
+  resolvedAt?: string
   files: TaskFile[]
   createdAt: string
   updatedAt: string
@@ -414,6 +518,7 @@ export interface Task {
   brandId: string
   brandName: string
   status: TaskStatus
+  qaStatus?: TaskQaStatus
   priority: TaskPriority
   assigneeIds: string[]
   memberIds?: string[]

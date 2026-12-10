@@ -5,6 +5,7 @@ import { storeManager } from "./store"
 import {
   checkBrandDeletion,
   checkCityDeletion,
+  checkDepartmentDeletion,
   checkInvoiceDeletion,
   checkLeadDeletion,
   checkLeaveTypeDeletion,
@@ -24,6 +25,7 @@ import type {
   ChatMessage,
   ChatThread,
   City,
+  Department,
   ExportLog,
   Holiday,
   Invoice,
@@ -36,6 +38,7 @@ import type {
   ProjectFile,
   QAReviewEvent,
   RevisionPriority,
+  RevisionCategory,
   RevisionStatus,
   RevisionType,
   ShiftSchedule,
@@ -57,6 +60,7 @@ export interface StoreContextValue {
   // Entities
   brands: Brand[]
   cities: City[]
+  departments: Department[]
   teams: Team[]
   users: StaffUser[]
   leads: Lead[]
@@ -81,6 +85,7 @@ export interface StoreContextValue {
   // Lookups
   getBrandById: (id: string) => Brand | undefined
   getCityById: (id: string) => City | undefined
+  getDepartmentById: (id: string) => Department | undefined
   getTeamById: (id: string) => Team | undefined
   getUserById: (id: string) => StaffUser | undefined
   getLeadById: (id: string) => Lead | undefined
@@ -91,6 +96,7 @@ export interface StoreContextValue {
 
   // Deletion checks
   checkBrandDeletion: (id: string) => DeletionCheckResult
+  checkDepartmentDeletion: (id: string) => DeletionCheckResult
   checkTeamDeletion: (id: string) => DeletionCheckResult
   checkCityDeletion: (id: string) => DeletionCheckResult
   checkUserDeletion: (id: string) => DeletionCheckResult
@@ -117,9 +123,17 @@ export interface StoreContextValue {
   updateCity: (id: string, updates: Partial<City>) => void
   deleteCity: (id: string) => DeletionCheckResult
 
+  createDepartment: (
+    department: Omit<Department, "id" | "createdAt"> & { id?: string; createdAt?: string }
+  ) => Department
+  updateDepartment: (id: string, updates: Partial<Department>) => void
+  deleteDepartment: (id: string) => DeletionCheckResult
+
   createTeam: (team: Omit<Team, "id" | "createdAt"> & { id?: string; createdAt?: string }) => Team
   updateTeam: (id: string, updates: Partial<Team>) => void
   deleteTeam: (id: string) => DeletionCheckResult
+  addTeamMember: (teamId: string, userId: string) => void
+  removeTeamMember: (teamId: string, userId: string) => void
 
   createUser: (
     user: Omit<StaffUser, "id" | "joinedAt" | "brandIds" | "timezone" | "birthday" | "monthlyTargetUsd" | "redFlagCount"> & {
@@ -235,6 +249,7 @@ export interface StoreContextValue {
     revisionData: {
       type?: RevisionType
       title: string
+      category?: RevisionCategory
       details?: Record<string, unknown>
       assigneeIds?: string[]
       priority?: RevisionPriority
@@ -406,6 +421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       brands: store.brands,
       cities: store.cities,
+      departments: store.departments,
       teams: store.teams,
       users: store.users,
       leads: store.leads,
@@ -429,6 +445,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       getBrandById: (id: string) => store.brands.find((b) => b.id === id),
       getCityById: (id: string) => store.cities.find((c) => c.id === id),
+      getDepartmentById: (id: string) => store.departments.find((d) => d.id === id),
       getTeamById: (id: string) => store.teams.find((t) => t.id === id),
       getUserById: (id: string) => store.users.find((u) => u.id === id),
       getLeadById: (id: string) => store.leads.find((l) => l.id === id),
@@ -438,6 +455,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       getChatThreadById: (id: string) => store.chatThreads.find((c) => c.id === id),
 
       checkBrandDeletion: (id: string) => checkBrandDeletion(store, id),
+      checkDepartmentDeletion: (id: string) => checkDepartmentDeletion(store, id),
       checkTeamDeletion: (id: string) => checkTeamDeletion(store, id),
       checkCityDeletion: (id: string) => checkCityDeletion(store, id),
       checkUserDeletion: (id: string) => checkUserDeletion(store, id),
@@ -456,9 +474,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateCity: storeManager.updateCity.bind(storeManager),
       deleteCity: storeManager.deleteCity.bind(storeManager),
 
+      createDepartment: storeManager.createDepartment.bind(storeManager),
+      updateDepartment: storeManager.updateDepartment.bind(storeManager),
+      deleteDepartment: storeManager.deleteDepartment.bind(storeManager),
+
       createTeam: storeManager.createTeam.bind(storeManager),
       updateTeam: storeManager.updateTeam.bind(storeManager),
       deleteTeam: storeManager.deleteTeam.bind(storeManager),
+      addTeamMember: storeManager.addTeamMember.bind(storeManager),
+      removeTeamMember: storeManager.removeTeamMember.bind(storeManager),
 
       createUser: storeManager.createUser.bind(storeManager),
       updateUser: storeManager.updateUser.bind(storeManager),

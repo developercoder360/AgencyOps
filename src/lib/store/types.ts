@@ -4,6 +4,7 @@ import type {
   Brand,
   City,
   CurrencyCode,
+  Department,
   ExportLog,
   Holiday,
   Invoice,
@@ -30,6 +31,7 @@ export interface StoreData {
   version: number
   brands: Brand[]
   cities: City[]
+  departments: Department[]
   teams: Team[]
   users: StaffUser[]
   leads: Lead[]
@@ -53,8 +55,10 @@ export interface StoreData {
 export interface Team {
   id: string
   name: string
+  departmentId: string
   department: string
   leadId: string
+  leadIds: string[]
   leadName: string
   memberIds: string[]
   brandIds: string[]
@@ -63,7 +67,7 @@ export interface Team {
 }
 
 export const STORE_STORAGE_KEY = "agencyops:data:v1"
-export const STORE_VERSION = 5
+export const STORE_VERSION = 6
 
 export const REFERENCE_CURRENCIES: CurrencyCode[] = ["USD", "GBP", "CAD", "AED"]
 
@@ -72,7 +76,10 @@ export const REFERENCE_GATEWAYS: PaymentGateway[] = [
   "Square",
   "Authorize.Net",
   "NMI",
+  "ACH Routing",
   "Bank Transfer",
+  "Zelle",
+  "Wise",
 ]
 
 export const REFERENCE_LEAD_SOURCES: LeadSource[] = [
@@ -263,6 +270,7 @@ export function createInitialEmptyData(): StoreData {
     version: STORE_VERSION,
     brands: [],
     cities: [],
+    departments: [],
     teams: [],
     users: [DEFAULT_ADMIN_USER],
     leads: [],

@@ -2,31 +2,37 @@ import type {
   CurrencyCode,
   Invoice,
   InvoiceLineItem,
+  LeadSource,
   PaymentGateway,
   PaymentStatus,
   Transaction,
 } from "@/types"
 import { toUsd } from "@/lib/currency"
-import { MOCK_BRANDS } from "./brands"
+import { ALL_GATEWAYS, isOfflineMerchant } from "@/lib/gateways"
+import { MOCK_BRANDS, MOCK_CITIES } from "./brands"
 import { MOCK_USERS } from "./users"
 import { createSeededRandom, intBetween, pickFrom } from "./seed"
 
-const GATEWAYS: PaymentGateway[] = [
-  "Stripe",
-  "Square",
-  "Authorize.Net",
-  "NMI",
-  "Bank Transfer",
+const GATEWAYS: PaymentGateway[] = ALL_GATEWAYS
+
+const LEAD_SOURCES: LeadSource[] = [
+  "Google Ads",
+  "Bing Ads",
+  "Website",
+  "Organic SEO",
+  "Referral",
+  "Social Media",
+  "Email Campaign",
 ]
 
 const STATUSES: PaymentStatus[] = [
   "Success",
   "Success",
   "Success",
-  "Success",
   "Processing",
   "Viewed",
   "Created",
+  "Expired",
   "Denied",
   "Refund Requested",
   "Refunded",
@@ -78,7 +84,12 @@ function generateBilling() {
     const brand = MOCK_BRANDS[i % MOCK_BRANDS.length]
     const gateway = GATEWAYS[i % GATEWAYS.length]
     const currency = CURRENCIES[i % CURRENCIES.length]
-    const status = STATUSES[i % STATUSES.length]
+    const rawStatus = STATUSES[i % STATUSES.length]
+    const status: PaymentStatus = isOfflineMerchant(gateway)
+      ? i % 2 === 0
+        ? "Processing"
+        : "Success"
+      : rawStatus
     const daysBack = i < 44 ? intBetween(rng, 0, 175) : intBetween(rng, 180, 355)
     const issuedAt = makeDateOffset(daysBack)
     const dueDate = makeDateOffset(Math.max(-14, daysBack - 14))
@@ -104,10 +115,29 @@ function generateBilling() {
     const total = Math.max(200, subtotal + taxAmount - discountAmount)
     const invoiceNumber = `INV-2026-${1001 + i}`
     const invoiceId = `inv-${i + 1}`
+    const salesRepId = SALES_IDS[i % SALES_IDS.length]
+    const createdBy =
+      MOCK_USERS.find((u) => u.id === salesRepId)?.name ?? "Marcus Vance"
+    const createdHour = String(intBetween(rng, 8, 19)).padStart(2, "0")
+    const createdMin = String(intBetween(rng, 0, 59)).padStart(2, "0")
+    const createdAt = `${issuedAt} ${createdHour}:${createdMin}`
+    const billingCity = MOCK_CITIES[i % MOCK_CITIES.length]
+    const billingStreets = [
+      "120 Broadway",
+      "450 Lexington Ave",
+      "222 Merchandise Mart Plaza",
+      "500 West 2nd St",
+      "800 5th Ave",
+      "100 Montgomery St",
+    ]
+    const billingSuites = ["Suite 1400", "4th Floor", "Suite 900", "", "Suite 2200", ""]
+    const billingZips = ["10005", "EC2N 2DB", "M5J 2H7", "78701", "98104", "94104"]
+    const txRef = status !== "Created" ? `TXN-${88200 + i}` : undefined
 
     invoices.push({
       id: invoiceId,
       invoiceNumber,
+      transactionId: txRef,
       clientName: client.name,
       clientEmail: `${client.name.toLowerCase().replace(/\s+/g, ".")}@${client.company
         .toLowerCase()
@@ -117,7 +147,9 @@ function generateBilling() {
       brandName: brand.name,
       projectId: `prj-${(i % 44) + 1}`,
       projectName: `${client.company} Digital Rollout`,
+      leadId: `lead-${(i % 8) + 1}`,
       gateway,
+      saleType: i % 3 === 0 ? "Upsell" : "Sale",
       currency,
       lineItems,
       subtotal,
@@ -128,8 +160,20 @@ function generateBilling() {
       status,
       dueDate,
       issuedAt,
+      createdAt,
+      createdBy,
       paidAt: status === "Success" ? issuedAt : undefined,
-      salesRepId: SALES_IDS[i % SALES_IDS.length],
+      salesRepId,
+      billingDetails: !isOfflineMerchant(gateway)
+        ? {
+            addressLine1: billingStreets[i % billingStreets.length],
+            addressLine2: billingSuites[i % billingSuites.length],
+            city: billingCity.name,
+            state: billingCity.state || "",
+            country: billingCity.country,
+            zipCode: billingZips[i % billingZips.length],
+          }
+        : undefined,
       attachments: [
         {
           id: `att-${i}-1`,
@@ -139,11 +183,11 @@ function generateBilling() {
           uploadedBy: "Elena Rostova",
           uploadedAt: issuedAt,
         },
-        ...(gateway === "Bank Transfer"
+        ...(isOfflineMerchant(gateway)
           ? [
               {
                 id: `att-${i}-2`,
-                name: `wire-receipt-${1001 + i}.png`,
+                name: `${gateway.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-proof-${1001 + i}.png`,
                 size: "1.1 MB",
                 type: "image/png",
                 uploadedBy: client.name,
@@ -182,10 +226,9 @@ function generateBilling() {
           id: `evt-${i}-3`,
           status: "Processing" as PaymentStatus,
           title: `Authorization submitted (${gateway})`,
-          detail:
-            gateway === "Bank Transfer"
-              ? "ACH/Wire proof uploaded for treasury verification"
-              : `${cardBrand} ending in ${cardLast4} 3DS verified`,
+          detail: isOfflineMerchant(gateway)
+            ? `${gateway} proof uploaded for verification`
+            : `${cardBrand} ending in ${cardLast4} 3DS verified`,
           actor: gateway,
           timestamp: `${issuedAt} 11:25`,
         })
@@ -218,6 +261,11 @@ function generateBilling() {
         })
       }
 
+      const txIpAddress = `${[104, 172, 198, 45, 72][i % 5]}.${16 + ((i * 7) % 220)}.${10 + ((i * 13) % 230)}.${20 + ((i * 29) % 220)}`
+      const txDescription = `${client.company} — ${lineItems
+        .map((item) => item.description)
+        .join(", ")}`
+
       transactions.push({
         id: `tx-${i + 1}`,
         txRef: `TXN-${88200 + i}`,
@@ -227,12 +275,16 @@ function generateBilling() {
         brandId: brand.id,
         brandName: brand.name,
         gateway,
+        saleType: i % 3 === 0 ? "Upsell" : "Sale",
+        source: LEAD_SOURCES[i % LEAD_SOURCES.length],
+        description: txDescription,
+        ipAddress: txIpAddress,
         currency,
         amount: total,
         amountUsd: toUsd(total, currency),
         status,
-        cardLast4: gateway === "Bank Transfer" ? undefined : cardLast4,
-        cardBrand: gateway === "Bank Transfer" ? undefined : cardBrand,
+        cardLast4: isOfflineMerchant(gateway) ? undefined : cardLast4,
+        cardBrand: isOfflineMerchant(gateway) ? undefined : cardBrand,
         createdAt: issuedAt,
         events,
       })

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import type { TaskPriority, TaskStatus } from "@/types"
+import type { Task, TaskPriority, TaskQaStatus, TaskStatus } from "@/types"
 
 export const TASK_STATUSES: TaskStatus[] = [
   "Open",
@@ -167,6 +167,16 @@ export function formatDateRange(
   if (due !== "—") return due
   if (start !== "—") return start
   return "—"
+}
+
+export function getEffectiveQaStatus(task: Task): TaskQaStatus {
+  if (task.qaStatus) return task.qaStatus
+  if (task.status === "QA Review") return "Under QA Review"
+  const latestQa = task.qaHistory?.[0]
+  if (latestQa?.outcome === "Pass") return "QA Pass"
+  if (latestQa?.outcome === "Fail") return "QA Failed"
+  if (task.status === "Complete") return "QA Pass"
+  return "Not Reviewed"
 }
 
 export function getEntityInitials(name?: string, maxChars = 3): string {

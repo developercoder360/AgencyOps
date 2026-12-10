@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Controller, useForm } from "react-hook-form"
@@ -22,12 +23,23 @@ import {
   type FacetedFilterConfig,
 } from "@/components/data-table"
 import {
+  getEntityInitials,
+  getTodayIsoFromNow,
+  useClientNow,
+} from "@/components/delivery/task-detail"
+import {
   AvatarGroup,
   ConfirmDeleteDialog,
   PageHeader,
   StatusBadge,
 } from "@/components/shared"
 import { ProgressBar } from "@/components/tremor"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -58,7 +70,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { formatUsdEquivalent } from "@/lib/currency"
 import { useStore } from "@/lib/store"
-import type { Project, ProjectStatus } from "@/types"
+import type { Project, ProjectStatus, Task } from "@/types"
 import { cn } from "cn"
 
 const PROJECT_STATUSES: ProjectStatus[] = [
@@ -98,23 +110,278 @@ const projectSchema = z.object({
 
 type ProjectFormValues = z.infer<typeof projectSchema>
 
-function isDeadlineOverdue(project: Project): boolean {
-  const today = new Date().toISOString().slice(0, 10)
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
+
+function formatTimelineDate(value?: string | null): string {
+  if (!value) return "—"
+  const datePart = value.slice(0, 10)
+  const parts = datePart.split("-")
+  if (parts.length === 3) {
+    const monthIdx = parseInt(parts[1], 10) - 1
+    const day = parseInt(parts[2], 10)
+    if (monthIdx >= 0 && monthIdx < 12 && !Number.isNaN(day)) {
+      return `${MONTH_NAMES[monthIdx]} ${day}, ${parts[0]}`
+    }
+  }
+  return datePart
+}
+
+interface TaskBreakdown {
+  open: number
+  complete: number
+  progress: number
+  overdue: number
+  redraw: number
+  revision: number
+  totalTasks: number
+  totalSegments: number
+}
+
+const EMPTY_BREAKDOWN: TaskBreakdown = {
+  open: 0,
+  complete: 0,
+  progress: 0,
+  overdue: 0,
+  redraw: 0,
+  revision: 0,
+  totalTasks: 0,
+  totalSegments: 0,
+}
+
+function computeTaskBreakdown(
+  projectTasks: Task[],
+  todayIso: string
+): TaskBreakdown {
+  let open = 0
+  let complete = 0
+  let progress = 0
+  let overdue = 0
+  let redraw = 0
+  let revision = 0
+
+  for (const t of projectTasks) {
+    if (t.status === "Open") open += 1
+    else if (t.status === "Complete") complete += 1
+    else if (t.status === "Re-Draw") redraw += 1
+    else progress += 1
+
+    if (t.status !== "Complete" && t.dueDate < todayIso) {
+      overdue += 1
+    }
+
+    if (
+      t.status !== "Complete" &&
+      t.revisions?.some(
+        (r) =>
+          r.type === "revision" &&
+          r.status !== "approved" &&
+          r.status !== "rejected"
+      )
+    ) {
+      revision += 1
+    }
+  }
+
+  return {
+    open,
+    complete,
+    progress,
+    overdue,
+    redraw,
+    revision,
+    totalTasks: projectTasks.length,
+    totalSegments: open + complete + progress + overdue + redraw + revision,
+  }
+}
+
+const BREAKDOWN_STAGES: Array<{
+  key: keyof Pick<
+    TaskBreakdown,
+    "open" | "complete" | "progress" | "overdue" | "redraw" | "revision"
+  >
+  label: string
+  dotClass: string
+  barClass: string
+}> = [
+  {
+    key: "open",
+    label: "Open",
+    dotClass: "bg-slate-300",
+    barClass: "bg-slate-300 dark:bg-slate-600",
+  },
+  {
+    key: "complete",
+    label: "Complete",
+    dotClass: "bg-emerald-500",
+    barClass: "bg-emerald-500",
+  },
+  {
+    key: "progress",
+    label: "Progress",
+    dotClass: "bg-blue-500",
+    barClass: "bg-blue-500",
+  },
+  {
+    key: "overdue",
+    label: "Overdue",
+    dotClass: "bg-red-500",
+    barClass: "bg-red-500",
+  },
+  {
+    key: "redraw",
+    label: "Re-Draw",
+    dotClass: "bg-amber-400",
+    barClass: "bg-amber-400",
+  },
+  {
+    key: "revision",
+    label: "Revision",
+    dotClass: "bg-orange-500",
+    barClass: "bg-orange-500",
+  },
+]
+
+const BAR_SEGMENT_ORDER: Array<
+  keyof Pick<
+    TaskBreakdown,
+    "complete" | "progress" | "overdue" | "redraw" | "revision" | "open"
+  >
+> = ["complete", "progress", "overdue", "redraw", "revision", "open"]
+
+function ProjectStageProgressBar({
+  breakdown,
+}: {
+  breakdown: TaskBreakdown
+}) {
+  const { totalTasks, totalSegments } = breakdown
+
+  return (
+    <TooltipProvider delayDuration={120}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            className="flex h-2 w-28 cursor-pointer overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label="Project task stage breakdown"
+            aria-valuenow={
+              totalSegments > 0
+                ? Math.round((breakdown.complete / totalSegments) * 100)
+                : 0
+            }
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            {totalSegments > 0
+              ? BAR_SEGMENT_ORDER.map((stageKey) => {
+                  const count = breakdown[stageKey]
+                  if (count <= 0) return null
+                  const stage = BREAKDOWN_STAGES.find((s) => s.key === stageKey)
+                  const widthPct = (count / totalSegments) * 100
+                  return (
+                    <div
+                      key={stageKey}
+                      className={cn("h-full transition-all", stage?.barClass)}
+                      style={{ width: `${widthPct}%` }}
+                    />
+                  )
+                })
+              : null}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          className="w-56 flex-col items-stretch gap-0 rounded-lg border border-slate-700/80 bg-slate-900 p-3 text-xs text-slate-100 shadow-xl [&>svg]:bg-slate-900 [&>svg]:fill-slate-900"
+        >
+          <div className="border-b border-slate-700/80 pb-2 text-[13px] font-semibold text-white">
+            Task Breakdown
+          </div>
+          <div className="space-y-1.5 py-2">
+            {BREAKDOWN_STAGES.map((stage) => {
+              const count = breakdown[stage.key]
+              const pct =
+                totalSegments > 0
+                  ? Math.round((count / totalSegments) * 100)
+                  : 0
+              return (
+                <div
+                  key={stage.key}
+                  className="flex items-center justify-between gap-4"
+                >
+                  <span className="flex items-center gap-2 text-slate-200">
+                    <span
+                      className={cn(
+                        "size-2.5 shrink-0 rounded-full",
+                        stage.dotClass
+                      )}
+                    />
+                    <span>{stage.label}:</span>
+                  </span>
+                  <span className="font-medium tabular-nums text-slate-100">
+                    {count} ({pct}%)
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="flex items-center justify-between border-t border-slate-700/80 pt-2 font-semibold text-white">
+            <span>Total Tasks:</span>
+            <span className="tabular-nums">{totalTasks}</span>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
+function isDeadlineOverdue(project: Project, todayIso: string): boolean {
   return (
     project.status === "Overdue" ||
-    (project.status !== "Complete" && project.deadline < today)
+    (project.status !== "Complete" && project.deadline < todayIso)
   )
 }
 
 export default function ProjectsPage() {
   const {
     projects,
+    tasks,
     brands,
     users,
     createProject,
     deleteProject,
     checkProjectDeletion,
   } = useStore()
+
+  const nowMs = useClientNow()
+  const todayIso = getTodayIsoFromNow(nowMs)
+
+  const breakdownByProject = React.useMemo(() => {
+    const grouped = new Map<string, Task[]>()
+    for (const t of tasks) {
+      const list = grouped.get(t.projectId)
+      if (list) list.push(t)
+      else grouped.set(t.projectId, [t])
+    }
+    const map = new Map<string, TaskBreakdown>()
+    for (const p of projects) {
+      map.set(p.id, computeTaskBreakdown(grouped.get(p.id) ?? [], todayIso))
+    }
+    return map
+  }, [projects, tasks, todayIso])
 
   const [viewMode, setViewMode] = React.useState<"list" | "card">("list")
   const [statusFilter, setStatusFilter] = React.useState<string>("all")
@@ -223,29 +490,50 @@ export default function ProjectsPage() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Project & Client" />
         ),
-        cell: ({ row }) => (
-          <div className="min-w-[220px] max-w-[300px]">
-            <Link
-              href={`/projects/${row.original.id}`}
-              title={row.original.name}
-              className="line-clamp-2 font-medium text-foreground hover:text-primary hover:underline"
-            >
-              {row.original.name}
-            </Link>
-            <div className="truncate text-xs text-muted-foreground">
-              {row.original.clientName} • {row.original.category}
+        cell: ({ row }) => {
+          const brand = brands.find(
+            (b) =>
+              b.id === row.original.brandId || b.name === row.original.brandName
+          )
+          return (
+            <div className="min-w-[220px] max-w-[300px]">
+              <Link
+                href={`/projects/${row.original.id}`}
+                title={row.original.name}
+                className="line-clamp-2 font-medium text-foreground hover:text-primary hover:underline"
+              >
+                {row.original.name}
+              </Link>
+              <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                {brand?.logoUrl ? (
+                  <Image
+                    src={brand.logoUrl}
+                    alt={row.original.brandName}
+                    width={16}
+                    height={16}
+                    unoptimized
+                    title={row.original.brandName}
+                    className="size-4 shrink-0 rounded-sm border border-border object-cover"
+                  />
+                ) : (
+                  <span
+                    className="flex size-4 shrink-0 items-center justify-center rounded-sm text-[8px] font-bold text-white"
+                    style={{
+                      backgroundColor: brand?.primaryColor || "#2563EB",
+                    }}
+                    title={row.original.brandName}
+                  >
+                    {brand?.logoText ||
+                      getEntityInitials(row.original.brandName, 2)}
+                  </span>
+                )}
+                <span className="truncate">
+                  {row.original.clientName} • {row.original.category}
+                </span>
+              </div>
             </div>
-          </div>
-        ),
-      },
-      {
-        accessorKey: "brandName",
-        header: "Brand",
-        cell: ({ row }) => (
-          <Badge variant="outline" className="font-normal">
-            {row.original.brandName}
-          </Badge>
-        ),
+          )
+        },
       },
       {
         accessorKey: "status",
@@ -270,40 +558,43 @@ export default function ProjectsPage() {
         accessorKey: "progress",
         header: "Progress",
         cell: ({ row }) => (
-          <div className="w-28">
-            <ProgressBar
-              value={row.original.progress}
-              label={`${row.original.progress}%`}
-              color={
-                row.original.status === "Complete"
-                  ? "emerald"
-                  : row.original.status === "Overdue"
-                    ? "rose"
-                    : "blue"
-              }
-            />
-          </div>
+          <ProjectStageProgressBar
+            breakdown={
+              breakdownByProject.get(row.original.id) ?? EMPTY_BREAKDOWN
+            }
+          />
         ),
       },
       {
         accessorKey: "deadline",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Deadline" />
+          <DataTableColumnHeader column={column} title="Timeline" />
         ),
         cell: ({ row }) => {
-          const overdue = isDeadlineOverdue(row.original)
+          const overdue = isDeadlineOverdue(row.original, todayIso)
+          const isComplete = row.original.status === "Complete"
           return (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 text-xs tabular-nums",
-                overdue
-                  ? "font-semibold text-rose-600 dark:text-rose-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              {overdue ? <AlertCircle className="size-3.5" /> : null}
-              {row.original.deadline}
-            </span>
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div className="text-[11px] text-muted-foreground">
+                Start: {formatTimelineDate(row.original.startDate)}
+              </div>
+              <div
+                className={cn(
+                  "mt-0.5 inline-flex items-center gap-1 font-medium",
+                  overdue
+                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                    : isComplete
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-foreground"
+                )}
+              >
+                {overdue ? <AlertCircle className="size-3 shrink-0" /> : null}
+                <span>
+                  {isComplete ? "Done" : "Due"}:{" "}
+                  {formatTimelineDate(row.original.deadline)}
+                </span>
+              </div>
+            </div>
           )
         },
       },
@@ -333,7 +624,7 @@ export default function ProjectsPage() {
         ),
       },
     ],
-    [users, promptDelete]
+    [brands, users, breakdownByProject, todayIso, promptDelete]
   )
 
   const facetedFilters = React.useMemo<FacetedFilterConfig[]>(
@@ -343,13 +634,8 @@ export default function ProjectsPage() {
         title: "Status",
         options: PROJECT_STATUSES.map((s) => ({ label: s, value: s })),
       },
-      {
-        columnId: "brandName",
-        title: "Brand",
-        options: brands.map((b) => ({ label: b.name, value: b.name })),
-      },
     ],
-    [brands]
+    []
   )
 
   return (
@@ -439,7 +725,7 @@ export default function ProjectsPage() {
                 const assignedUsers = users.filter((u) =>
                   prj.memberIds.includes(u.id)
                 )
-                const overdue = isDeadlineOverdue(prj)
+                const overdue = isDeadlineOverdue(prj, todayIso)
                 return (
                   <Card
                     key={prj.id}

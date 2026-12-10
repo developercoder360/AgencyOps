@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Flag,
   Paperclip,
+  Pencil,
   Plus,
   RotateCcw,
   Trash2,
@@ -21,9 +22,7 @@ import {
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -45,11 +44,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Calendar as CalendarPicker } from "@/components/ui/calendar"
-import { AvatarGroup, ConfirmDeleteDialog, StatusBadge } from "@/components/shared"
+import { ConfirmDeleteDialog } from "@/components/shared"
 import { RichTextEditorSkeleton, EMPTY_DOC } from "@/components/ui/rich-text-editor"
-import { RevisionAssigneePicker } from "./revision-assignee-picker"
-import { RevisionFlaggedUserPicker } from "./revision-flagged-user-picker"
-import { RevisionRedFlagCard } from "./revision-red-flag-card"
 import type { TaskRolePermissions } from "@/lib/permissions"
 import type {
   Role,
@@ -57,6 +53,7 @@ import type {
   TaskFile,
   TaskRevision,
   TaskStatus,
+  RevisionCategory,
   RevisionStatus,
   RevisionType,
   RevisionPriority,
@@ -78,6 +75,7 @@ interface TaskRevisionsProps {
   taskAssigneeIds?: string[]
   currentUserRole?: Role
   currentUserId?: string
+  currentUserName?: string
   permissions: TaskRolePermissions
   todayIso: string
   defaultDueDate?: string
@@ -87,6 +85,7 @@ interface TaskRevisionsProps {
   onAddRevision: (data: {
     type: RevisionType
     title: string
+    category?: RevisionCategory
     details?: Record<string, unknown>
     assigneeIds?: string[]
     priority?: RevisionPriority
@@ -104,65 +103,53 @@ interface TaskRevisionsProps {
   onMoveToReDraw?: () => void
 }
 
-const ALL_REVISION_STATUSES: { value: RevisionStatus; label: string }[] = [
-  { value: "requested", label: "Requested" },
-  { value: "in_progress", label: "In Progress" },
-  { value: "submitted", label: "Submitted" },
-  { value: "approved", label: "Approved" },
-  { value: "rejected", label: "Rejected" },
+const REVISION_CATEGORIES: RevisionCategory[] = [
+  "Design",
+  "Content",
+  "Branding",
+  "Bug",
+  "Client Feedback",
+  "Technical",
+  "Other",
 ]
 
 const addRevisionSchema = z.object({
   type: z.enum(["revision", "redraw"]),
-  title: z
-    .string()
-    .trim()
-    .min(1, "Title is required")
-    .max(140, "Title must be 140 characters or less"),
+  category: z.enum([
+    "Design",
+    "Content",
+    "Branding",
+    "Bug",
+    "Client Feedback",
+    "Technical",
+    "Other",
+  ]),
   details: z.record(z.string(), z.unknown()).optional(),
-  assigneeIds: z.array(z.string()).max(1, "Only one assignee allowed"),
   priority: z.enum(["regular", "high", "urgent"]),
-  isRedFlag: z.boolean(),
-  flaggedUserIds: z.array(z.string()),
   dueDate: z.string().optional(),
-  moveToReDraw: z.boolean(),
-}).refine(
-  (data) => !data.isRedFlag || (data.flaggedUserIds && data.flaggedUserIds.length > 0),
-  {
-    message: "Select at least one task collaborator to red flag",
-    path: ["flaggedUserIds"],
-  }
-)
+})
 
 type AddRevisionFormValues = z.infer<typeof addRevisionSchema>
 
 export function TaskRevisions({
-  taskStatus,
   revisions = [],
-  users,
-  taskAssigneeIds = [],
-  currentUserRole = "Super Admin",
-  currentUserId = "usr-admin",
+  currentUserName = "Current User",
   permissions,
   todayIso,
   defaultDueDate,
-  defaultAssigneeIds = [],
   nextRevisionNumber,
   nextRedrawNumber,
   onAddRevision,
   onUpdateRevision,
-  onSetRevisionStatus,
   onRemoveRevision,
-  onAddRevisionFiles,
-  onMoveToReDraw,
 }: TaskRevisionsProps) {
-  const canFlagUsers = Boolean(permissions.canEditRevision || permissions.canApproveRejectRevision)
   // Accordion expanded state (single expanded row)
   const [expandedId, setExpandedId] = React.useState<string | null>(null)
   const [collapsed, setCollapsed] = React.useState(false)
 
-  // Add Revision Modal state
+  // Create / Edit Revision Modal state
   const [addModalOpen, setAddModalOpen] = React.useState(false)
+  const [editingRevision, setEditingRevision] = React.useState<TaskRevision | null>(null)
   const [modalFiles, setModalFiles] = React.useState<TaskFile[]>([])
   const [isDragging, setIsDragging] = React.useState(false)
   const [datePopoverOpen, setDatePopoverOpen] = React.useState(false)
@@ -170,7 +157,6 @@ export function TaskRevisions({
   // Trigger button ref to restore focus cleanly with preventScroll
   const addBtnRef = React.useRef<HTMLButtonElement | null>(null)
   const modalFileInputRef = React.useRef<HTMLInputElement | null>(null)
-  const rowFileInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({})
 
   // Delete confirm dialog state
   const [deleteTargetId, setDeleteTargetId] = React.useState<string | null>(null)
@@ -186,8 +172,6 @@ export function TaskRevisions({
   }, [revisions])
 
   const totalCount = sortedRevisions.length
-  const approvedCount = sortedRevisions.filter((r) => r.status === "approved").length
-  const allApproved = totalCount > 0 && approvedCount === totalCount
 
   // Next numbers per type
   const nextRevNum = React.useMemo(() => {
@@ -210,25 +194,14 @@ export function TaskRevisions({
     return max + 1
   }, [revisions, nextRedrawNumber])
 
-  const isCompleteOrQa = taskStatus === "Complete" || taskStatus === "QA Review"
-
-  const taskCollaborators = React.useMemo(() => {
-    const scoped = users.filter((u) => taskAssigneeIds.includes(u.id))
-    return scoped.length > 0 ? scoped : users
-  }, [users, taskAssigneeIds])
-
   const form = useForm<AddRevisionFormValues>({
     resolver: zodResolver(addRevisionSchema),
     defaultValues: {
       type: "revision",
-      title: "",
+      category: "Design",
       details: EMPTY_DOC,
-      assigneeIds: defaultAssigneeIds.length > 0 ? [defaultAssigneeIds[0]] : (users[0]?.id ? [users[0].id] : []),
       priority: "regular",
-      isRedFlag: false,
-      flaggedUserIds: [],
       dueDate: defaultDueDate || todayIso,
-      moveToReDraw: isCompleteOrQa,
     },
   })
 
@@ -247,18 +220,31 @@ export function TaskRevisions({
   }, [addModalOpen])
 
   function handleOpenModal() {
+    setEditingRevision(null)
     form.reset({
       type: "revision",
-      title: "",
+      category: "Design",
       details: EMPTY_DOC,
-      assigneeIds: defaultAssigneeIds.length > 0 ? [defaultAssigneeIds[0]] : (users[0]?.id ? [users[0].id] : []),
       priority: "regular",
-      isRedFlag: false,
-      flaggedUserIds: [],
       dueDate: defaultDueDate || todayIso,
-      moveToReDraw: isCompleteOrQa,
     })
     setModalFiles([])
+    setDatePopoverOpen(false)
+    setIsDragging(false)
+    setAddModalOpen(true)
+  }
+
+  function handleOpenEditModal(rev: TaskRevision) {
+    if (rev.resolved) return
+    setEditingRevision(rev)
+    form.reset({
+      type: rev.type,
+      category: rev.category || "Design",
+      details: rev.details || EMPTY_DOC,
+      priority: rev.priority || "regular",
+      dueDate: rev.dueDate || "",
+    })
+    setModalFiles(rev.files || [])
     setDatePopoverOpen(false)
     setIsDragging(false)
     setAddModalOpen(true)
@@ -288,23 +274,40 @@ export function TaskRevisions({
   }
 
   function onSubmit(values: AddRevisionFormValues) {
+    if (editingRevision) {
+      const num = editingRevision.number
+      const updatedTitle = `${values.category} ${
+        values.type === "redraw" ? `Re-Draw #${num}` : `Revision #${num}`
+      }`
+      onUpdateRevision(editingRevision.id, {
+        type: values.type,
+        title: updatedTitle,
+        category: values.category,
+        details: values.details || EMPTY_DOC,
+        priority: values.priority || "regular",
+        dueDate: values.dueDate || undefined,
+        files: modalFiles,
+      })
+      toast.success(
+        values.type === "redraw" ? "Re-Draw updated" : "Revision updated"
+      )
+      setAddModalOpen(false)
+      setEditingRevision(null)
+      return
+    }
+
+    const fallbackTitle = `${values.category} ${values.type === "redraw" ? `Re-Draw #${nextRdNum}` : `Revision #${nextRevNum}`}`
     const created = onAddRevision({
       type: values.type,
-      title: values.title.trim(),
+      title: fallbackTitle,
+      category: values.category,
       details: values.details || EMPTY_DOC,
-      assigneeIds: (values.assigneeIds || []).slice(0, 1),
       priority: values.priority || "regular",
-      flaggedUserIds: values.isRedFlag ? (values.flaggedUserIds || []) : [],
       dueDate: values.dueDate || undefined,
       files: modalFiles,
     })
 
-    // If task was Complete/QA, revision type is redraw, and checkbox was checked, trigger Re-Draw flow
-    if (isCompleteOrQa && values.type === "redraw" && values.moveToReDraw) {
-      onMoveToReDraw?.()
-    }
-
-    toast.success(values.type === "redraw" ? "Re-Draw added" : "Revision added")
+    toast.success(values.type === "redraw" ? "Re-Draw created" : "Revision created")
     setAddModalOpen(false)
 
     // Expand the new revision and keep it visible
@@ -317,81 +320,22 @@ export function TaskRevisions({
     }
   }
 
-  function handleRowFileSelection(
-    e: React.ChangeEvent<HTMLInputElement>,
-    onAdd: (files: TaskFile[]) => void
-  ) {
-    const fileList = e.target.files
-    if (!fileList || fileList.length === 0) return
-
-    const uploadedList: TaskFile[] = []
-    const nowIso = new Date().toISOString()
-
-    for (let i = 0; i < fileList.length; i++) {
-      const f = fileList[i]
-      const sizeKb = Math.round(f.size / 1024)
-      const sizeStr = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`
-
-      uploadedList.push({
-        id: `att-${crypto.randomUUID().slice(0, 8)}`,
-        name: f.name,
-        previewUrl: URL.createObjectURL(f),
-        size: sizeStr,
-        type: f.type || "application/octet-stream",
-        uploadedAt: nowIso,
-        uploadedBy: "Current User",
+  function handleToggleResolved(rev: TaskRevision) {
+    if (rev.resolved) {
+      onUpdateRevision(rev.id, {
+        resolved: false,
+        resolvedByName: undefined,
+        resolvedAt: undefined,
       })
+      toast.success("Revision unmarked as resolved")
+    } else {
+      onUpdateRevision(rev.id, {
+        resolved: true,
+        resolvedByName: currentUserName,
+        resolvedAt: new Date().toISOString(),
+      })
+      toast.success("Revision marked as resolved")
     }
-
-    onAdd(uploadedList)
-    e.target.value = ""
-  }
-
-  // Allowed statuses based on role
-  function getAllowedStatuses(rev: TaskRevision): { value: RevisionStatus; label: string }[] {
-    if (permissions.canApproveRejectRevision && permissions.canEditRevision) {
-      return ALL_REVISION_STATUSES
-    }
-
-    if (currentUserRole === "QA Reviewer") {
-      if (rev.status === "submitted") {
-        return [
-          { value: "submitted", label: "Submitted" },
-          { value: "approved", label: "Approved" },
-          { value: "rejected", label: "Rejected" },
-        ]
-      }
-      return ALL_REVISION_STATUSES.filter((s) => s.value === rev.status)
-    }
-
-    if (
-      permissions.canUpdateAssignedRevisionProgress &&
-      (rev.assigneeIds?.includes(currentUserId) ||
-        currentUserRole === "Super Admin" ||
-        currentUserRole === "Project Admin")
-    ) {
-      return [
-        { value: "requested", label: "Requested" },
-        { value: "in_progress", label: "In Progress" },
-        { value: "submitted", label: "Submitted" },
-      ]
-    }
-
-    return ALL_REVISION_STATUSES.filter((s) => s.value === rev.status)
-  }
-
-  function canChangeStatus(rev: TaskRevision): boolean {
-    if (permissions.canApproveRejectRevision) return true
-    if (currentUserRole === "QA Reviewer" && rev.status === "submitted") return true
-    if (
-      permissions.canUpdateAssignedRevisionProgress &&
-      (rev.assigneeIds?.includes(currentUserId) ||
-        currentUserRole === "Super Admin" ||
-        currentUserRole === "Project Admin")
-    ) {
-      return true
-    }
-    return false
   }
 
   const deleteTargetRevision = sortedRevisions.find((r) => r.id === deleteTargetId)
@@ -417,11 +361,6 @@ export function TaskRevisions({
           <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
             {totalCount}
           </span>
-          {totalCount > 0 ? (
-            <span className="text-xs text-muted-foreground">
-              ({approvedCount} of {totalCount} approved)
-            </span>
-          ) : null}
         </button>
 
         {permissions.canAddRevision ? (
@@ -434,21 +373,13 @@ export function TaskRevisions({
             className="gap-1 text-xs"
           >
             <Plus className="size-3.5" />
-            <span>Add revision</span>
+            <span>Create revision</span>
           </Button>
         ) : null}
       </div>
 
       {!collapsed && (
         <>
-          {/* All Revisions Approved Hint */}
-      {allApproved ? (
-        <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-          <CheckCircle2 className="size-4 shrink-0" />
-          <span>All revisions for this deliverable have been approved.</span>
-        </div>
-      ) : null}
-
       {/* Revision Rows List */}
       {totalCount === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-6 text-center">
@@ -465,7 +396,7 @@ export function TaskRevisions({
               className="mt-2.5 gap-1 text-xs"
             >
               <Plus className="size-3.5" />
-              <span>Add first revision</span>
+              <span>Create first revision</span>
             </Button>
           ) : null}
         </div>
@@ -475,15 +406,10 @@ export function TaskRevisions({
             const isExpanded = expandedId === rev.id
             const isRedraw = rev.type === "redraw"
             const revPrefix = isRedraw ? "RD" : "R"
-            const revAssignees = users.filter((u) => rev.assigneeIds?.includes(u.id))
-            const revFlaggedUsers = users.filter((u) => rev.flaggedUserIds?.includes(u.id))
             const isOverdue =
               rev.dueDate &&
               rev.dueDate < todayIso &&
               rev.status !== "approved"
-
-            const allowedStatuses = getAllowedStatuses(rev)
-            const userCanChangeStatus = canChangeStatus(rev)
 
             return (
               <div
@@ -497,13 +423,13 @@ export function TaskRevisions({
                 )}
               >
                 {/* Collapsed Header / Click-to-Expand Row */}
-                <button
-                  type="button"
-                  onClick={() => setExpandedId(isExpanded ? null : rev.id)}
-                  aria-expanded={isExpanded}
-                  className="flex min-h-[44px] w-full items-center justify-between gap-2 p-2.5 text-left transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                <div className="flex min-h-[44px] w-full items-center justify-between gap-2 p-2.5 transition-colors hover:bg-muted/30">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedId(isExpanded ? null : rev.id)}
+                    aria-expanded={isExpanded}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xs"
+                  >
                     {/* Chevron */}
                     {isExpanded ? (
                       <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -523,14 +449,29 @@ export function TaskRevisions({
                       {revPrefix}{rev.number}
                     </span>
 
-                    {/* Title */}
-                    <span className="truncate text-xs font-semibold text-foreground flex-1 min-w-0">
-                      {rev.title}
+                    {/* Category / Label */}
+                    <span
+                      className={cn(
+                        "truncate text-xs font-semibold flex-1 min-w-0",
+                        rev.resolved
+                          ? "text-muted-foreground line-through"
+                          : "text-foreground"
+                      )}
+                    >
+                      {rev.category || rev.title}
                     </span>
-                  </div>
+                  </button>
 
-                  {/* Metadata columns aligned */}
+                  {/* Metadata & Resolve Action */}
                   <div className="flex shrink-0 items-center gap-2.5 text-xs">
+                    {/* Resolved by badge */}
+                    {rev.resolved ? (
+                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="size-3 shrink-0" />
+                        <span>Resolved by {rev.resolvedByName || "Unknown"}</span>
+                      </span>
+                    ) : null}
+
                     {/* Priority Flag Icon */}
                     <span
                       title={`Priority: ${rev.priority || "regular"}`}
@@ -547,41 +488,6 @@ export function TaskRevisions({
                         )}
                       />
                     </span>
-
-                    {/* Assignee avatars */}
-                    {revAssignees.length > 0 ? (
-                      <div className="hidden sm:flex items-center">
-                        <AvatarGroup people={revAssignees} max={2} />
-                      </div>
-                    ) : null}
-
-                    {/* Flagged Staff */}
-                    {revFlaggedUsers.length > 0 ? (
-                      <div
-                        title={`Flagged: ${revFlaggedUsers.map((u) => u.name).join(", ")}`}
-                        className="flex items-center gap-1 text-[11px] text-destructive font-medium shrink-0"
-                      >
-                        <Flag className="size-3 shrink-0 text-destructive fill-destructive" />
-                        <div className="flex -space-x-1.5 overflow-hidden">
-                          {revFlaggedUsers.slice(0, 2).map((u) => (
-                            <span
-                              key={u.id}
-                              className={cn(
-                                "flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-bold text-white ring-1 ring-background",
-                                u.avatarColor || "bg-destructive"
-                              )}
-                            >
-                              {u.avatarInitials}
-                            </span>
-                          ))}
-                        </div>
-                        {revFlaggedUsers.length > 2 && (
-                          <span className="text-[10px] text-destructive font-mono font-bold">
-                            +{revFlaggedUsers.length - 2}
-                          </span>
-                        )}
-                      </div>
-                    ) : null}
 
                     {/* Files count */}
                     {rev.files && rev.files.length > 0 ? (
@@ -610,258 +516,178 @@ export function TaskRevisions({
                       </span>
                     ) : null}
 
-                    {/* Status badge */}
-                    <StatusBadge status={rev.status} />
+                    {/* Mark as resolved / Unmark button */}
+                    <Button
+                      type="button"
+                      variant={rev.resolved ? "secondary" : "outline"}
+                      size="xs"
+                      onClick={() => handleToggleResolved(rev)}
+                      className={cn(
+                        "h-6 gap-1 px-2 text-[11px]",
+                        rev.resolved
+                          ? "text-muted-foreground hover:text-foreground"
+                          : "border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                      )}
+                    >
+                      {rev.resolved ? (
+                        <>
+                          <RotateCcw className="size-3" />
+                          <span>Unmark</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="size-3" />
+                          <span>Mark as resolved</span>
+                        </>
+                      )}
+                    </Button>
                   </div>
-                </button>
+                </div>
 
-                {/* Expanded Inline Accordion */}
+                {/* Expanded Read-Only View */}
                 {isExpanded ? (
                   <div
                     onClick={(e) => e.stopPropagation()}
                     className="space-y-3.5 border-t border-border/60 border-l-2 border-l-primary/40 bg-muted/10 p-3.5 pl-4 ml-2 mr-2 mb-2 rounded-r-md"
                   >
-                    {/* Type, Title & Status */}
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
-                      {/* Type select */}
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Type</Label>
-                        <Select
-                          value={rev.type}
-                          disabled={!permissions.canEditRevision}
-                          onValueChange={(val: RevisionType) =>
-                            onUpdateRevision(rev.id, { type: val })
-                          }
-                        >
-                          <SelectTrigger aria-label="Revision type" className="h-8 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="revision">Revision</SelectItem>
-                            <SelectItem value="redraw">Re-Draw</SelectItem>
-                          </SelectContent>
-                        </Select>
+                    {/* Read-Only Metadata Summary */}
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Type
+                        </div>
+                        <div className="text-xs font-medium text-foreground">
+                          {isRedraw ? "Re-Draw" : "Revision"}
+                        </div>
                       </div>
 
-                      {/* Title */}
-                      <div className="space-y-1 sm:col-span-2">
-                        <Label className="text-[11px] text-muted-foreground">Title</Label>
-                        <Input
-                          value={rev.title}
-                          disabled={!permissions.canEditRevision}
-                          onChange={(e) =>
-                            onUpdateRevision(rev.id, { title: e.target.value })
-                          }
-                          className="h-8 text-xs"
-                        />
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Category
+                        </div>
+                        <div className="text-xs font-medium text-foreground">
+                          {rev.category || "—"}
+                        </div>
                       </div>
 
-                      {/* Status */}
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Status</Label>
-                        <Select
-                          value={rev.status}
-                          disabled={!userCanChangeStatus}
-                          onValueChange={(val: RevisionStatus) =>
-                            onSetRevisionStatus(rev.id, val)
-                          }
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Priority
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium capitalize text-foreground">
+                          <Flag
+                            className={cn(
+                              "size-3",
+                              rev.priority === "urgent"
+                                ? "text-rose-600 dark:text-rose-400 fill-rose-600/30"
+                                : rev.priority === "high"
+                                ? "text-amber-600 dark:text-amber-400 fill-amber-600/30"
+                                : "text-muted-foreground/50"
+                            )}
+                          />
+                          <span>{rev.priority || "regular"}</span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Deadline
+                        </div>
+                        <div
+                          className={cn(
+                            "text-xs font-medium tabular-nums",
+                            isOverdue
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-foreground"
+                          )}
                         >
-                          <SelectTrigger aria-label="Revision status" className="h-8 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {allowedStatuses.map((st) => (
-                              <SelectItem key={st.value} value={st.value}>
-                                {st.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          {rev.dueDate || "—"}
+                        </div>
                       </div>
                     </div>
 
-                    {/* Details Rich Text Editor */}
+                    {/* Details (Read-only) */}
                     <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">
+                      <div className="text-[11px] font-medium text-muted-foreground">
                         Change Details
-                      </Label>
+                      </div>
                       <RichTextEditor
                         value={rev.details}
-                        readOnly={!permissions.canEditRevision}
-                        placeholder="Specific feedback or rework instructions..."
-                        onChange={(doc) => onUpdateRevision(rev.id, { details: doc })}
-                        minHeight="80px"
+                        readOnly
+                        placeholder="No details provided."
+                        onChange={() => {}}
+                        minHeight="60px"
                       />
                     </div>
 
-                    {/* Assignees, Priority, Flags Grid */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      {/* Multiple Assignees */}
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Assignees</Label>
-                        <RevisionAssigneePicker
-                          value={rev.assigneeIds || []}
-                          users={users}
-                          disabled={!permissions.canEditRevision}
-                          onChange={(ids) => onUpdateRevision(rev.id, { assigneeIds: ids })}
-                        />
+                    {/* Reference Attachments (Read-only) */}
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-medium text-muted-foreground">
+                        Reference Attachments ({rev.files?.length || 0})
                       </div>
-
-                      {/* Priority Select */}
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Priority</Label>
-                        <Select
-                          value={rev.priority || "regular"}
-                          disabled={!permissions.canEditRevision}
-                          onValueChange={(val: RevisionPriority) =>
-                            onUpdateRevision(rev.id, { priority: val })
-                          }
-                        >
-                          <SelectTrigger className="h-8 text-xs">
-                            <div className="flex items-center gap-1.5">
-                              <Flag
-                                className={cn(
-                                  "size-3",
-                                  rev.priority === "urgent"
-                                    ? "text-rose-600 dark:text-rose-400 fill-rose-600/30"
-                                    : rev.priority === "high"
-                                    ? "text-amber-600 dark:text-amber-400 fill-amber-600/30"
-                                    : "text-muted-foreground/50"
-                                )}
-                              />
-                              <SelectValue />
+                      {rev.files && rev.files.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-1 max-h-24 overflow-y-auto pr-1">
+                          {rev.files.map((file) => (
+                            <div
+                              key={file.id}
+                              className="flex items-center justify-between gap-1.5 rounded border border-border/60 bg-background/80 p-1.5 text-xs"
+                            >
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <Paperclip className="size-3 shrink-0 text-muted-foreground" />
+                                <span className="truncate text-[11px]">{file.name}</span>
+                              </div>
+                              <span className="shrink-0 text-[10px] text-muted-foreground">
+                                {file.size}
+                              </span>
                             </div>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="regular">
-                              <div className="flex items-center gap-1.5">
-                                <Flag className="size-3 text-muted-foreground/50" />
-                                <span>Regular</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="high">
-                              <div className="flex items-center gap-1.5">
-                                <Flag className="size-3 text-amber-600 dark:text-amber-400 fill-amber-600/30" />
-                                <span>High</span>
-                              </div>
-                            </SelectItem>
-                            <SelectItem value="urgent">
-                              <div className="flex items-center gap-1.5">
-                                <Flag className="size-3 text-rose-600 dark:text-rose-400 fill-rose-600/30" />
-                                <span>Urgent</span>
-                              </div>
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      {/* Flagged Staff Picker */}
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Flag className="size-3 text-destructive fill-destructive" />
-                          <span>Flag staff</span>
-                        </Label>
-                        <RevisionFlaggedUserPicker
-                          value={rev.flaggedUserIds || []}
-                          users={users}
-                          suggestedUserIds={taskAssigneeIds}
-                          disabled={!canFlagUsers}
-                          onChange={(flaggedUserIds) => onUpdateRevision(rev.id, { flaggedUserIds })}
-                        />
-                      </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground/70 italic">
+                          No reference files attached.
+                        </p>
+                      )}
                     </div>
 
-                    {/* Due Date & Attachments */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Due Date</Label>
-                        <Input
-                          type="date"
-                          value={rev.dueDate || ""}
-                          disabled={!permissions.canEditRevision}
-                          onChange={(e) =>
-                            onUpdateRevision(rev.id, { dueDate: e.target.value || undefined })
-                          }
-                          className="h-8 text-xs"
-                        />
+                    {/* View Action Buttons: Resolved info + Edit & Delete */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2">
+                      <div>
+                        {rev.resolved ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="size-3.5 shrink-0" />
+                            <span>Resolved by {rev.resolvedByName || "Unknown"}</span>
+                          </span>
+                        ) : null}
                       </div>
-
-                      {/* Reference Attachments header and trigger */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-[11px] text-muted-foreground">
-                            Reference Attachments ({rev.files?.length || 0})
-                          </Label>
+                      {!rev.resolved && (permissions.canEditRevision || permissions.canDeleteRevision) ? (
+                        <div className="flex items-center gap-1.5">
                           {permissions.canEditRevision ? (
-                            <>
-                              <input
-                                type="file"
-                                multiple
-                                ref={(el) => {
-                                  rowFileInputRefs.current[rev.id] = el
-                                }}
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleRowFileSelection(e, (files) =>
-                                    onAddRevisionFiles(rev.id, files)
-                                  )
-                                }
-                              />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                onClick={() => rowFileInputRefs.current[rev.id]?.click()}
-                                className="h-6 gap-1 text-[11px] text-primary"
-                              >
-                                <Upload className="size-3" />
-                                <span>Attach file</span>
-                              </Button>
-                            </>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => handleOpenEditModal(rev)}
+                              className="gap-1 text-xs"
+                            >
+                              <Pencil className="size-3" />
+                              <span>Edit</span>
+                            </Button>
+                          ) : null}
+                          {permissions.canDeleteRevision ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => setDeleteTargetId(rev.id)}
+                              className="gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            >
+                              <Trash2 className="size-3" />
+                              <span>Delete</span>
+                            </Button>
                           ) : null}
                         </div>
-                        {rev.files && rev.files.length > 0 ? (
-                          <div className="grid grid-cols-1 gap-1 max-h-24 overflow-y-auto pr-1">
-                            {rev.files.map((file) => (
-                              <div
-                                key={file.id}
-                                className="flex items-center justify-between gap-1.5 rounded border border-border/60 bg-background/80 p-1.5 text-xs"
-                              >
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                  <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                                  <span className="truncate text-[11px]">{file.name}</span>
-                                </div>
-                                <span className="shrink-0 text-[10px] text-muted-foreground">
-                                  {file.size}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground/70 italic pt-1">
-                            No reference files attached.
-                          </p>
-                        )}
-                      </div>
+                      ) : null}
                     </div>
-
-                    {/* Delete Revision Action */}
-                    {permissions.canDeleteRevision ? (
-                      <div className="flex justify-end border-t border-border/50 pt-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => setDeleteTargetId(rev.id)}
-                          className="gap-1 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <Trash2 className="size-3" />
-                          <span>
-                            Delete {isRedraw ? "re-draw" : "revision"} {revPrefix}{rev.number}
-                          </span>
-                        </Button>
-                      </div>
-                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -885,7 +711,7 @@ export function TaskRevisions({
           deleteTargetRevision?.type === "redraw" ? "re-draw" : "revision"
         } "${deleteTargetRevision?.title}"? This action cannot be undone.`}
         onConfirm={() => {
-          if (deleteTargetId) {
+          if (deleteTargetId && !deleteTargetRevision?.resolved) {
             onRemoveRevision(deleteTargetId)
             setDeleteTargetId(null)
             toast.success("Revision removed")
@@ -906,10 +732,24 @@ export function TaskRevisions({
             <div className="flex items-center justify-between gap-2">
               <DialogTitle className="flex items-center gap-2 text-base font-semibold">
                 <RotateCcw className="size-4 text-primary" />
-                <span>{selectedType === "redraw" ? "Add Re-Draw" : "Add revision"}</span>
+                <span>
+                  {editingRevision
+                    ? selectedType === "redraw"
+                      ? "Edit Re-Draw"
+                      : "Edit revision"
+                    : selectedType === "redraw"
+                      ? "Create Re-Draw"
+                      : "Create revision"}
+                </span>
               </DialogTitle>
               <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs font-semibold text-muted-foreground ring-1 ring-border">
-                {selectedType === "redraw" ? `Re-Draw #${nextRdNum}` : `Revision #${nextRevNum}`}
+                {editingRevision
+                  ? selectedType === "redraw"
+                    ? `Re-Draw #${editingRevision.number}`
+                    : `Revision #${editingRevision.number}`
+                  : selectedType === "redraw"
+                    ? `Re-Draw #${nextRdNum}`
+                    : `Revision #${nextRevNum}`}
               </span>
             </div>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -943,9 +783,6 @@ export function TaskRevisions({
                     type="button"
                     onClick={() => {
                       form.setValue("type", "redraw")
-                      if (isCompleteOrQa) {
-                        form.setValue("moveToReDraw", true)
-                      }
                     }}
                     className={cn(
                       "flex items-center justify-center gap-1.5 rounded-md py-1.5 transition-colors",
@@ -960,71 +797,35 @@ export function TaskRevisions({
                 </div>
               </div>
 
-              {/* 2. Title (Required, autoFocus) */}
-              <div className="space-y-1.5">
-                <Label htmlFor="rev-modal-title" className="text-xs font-medium">
-                  Title <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="rev-modal-title"
-                  autoFocus
-                  placeholder="e.g. Logo colour tweak"
-                  {...form.register("title")}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault()
-                      form.handleSubmit(onSubmit)()
-                    }
-                  }}
-                  aria-label="Revision title"
-                  className={cn("h-9 text-xs", form.formState.errors.title && "border-destructive")}
-                />
-                {form.formState.errors.title && (
-                  <p className="text-[11px] font-medium text-destructive">
-                    {form.formState.errors.title.message}
-                  </p>
-                )}
-              </div>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
 
-              {/* 3. Details (Rich text editor) */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Details</Label>
-                <Controller
-                  control={form.control}
-                  name="details"
-                  render={({ field }) => (
-                    <RichTextEditor
-                      value={field.value}
-                      placeholder="Describe what needs to change..."
-                      onChange={field.onChange}
-                      onSubmit={() => form.handleSubmit(onSubmit)()}
-                      minHeight="110px"
-                    />
-                  )}
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  Press Enter in Title or Ctrl+Enter / Cmd+Enter in Details to submit.
-                </p>
-              </div>
 
-              {/* 4. Assignee (Single selection) */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium">Assignee</Label>
-                <Controller
-                  control={form.control}
-                  name="assigneeIds"
-                  render={({ field }) => (
-                    <RevisionAssigneePicker
-                      value={field.value}
-                      users={users}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-              </div>
+                {/* 2. Category */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium">Category</Label>
+                  <Controller
+                    control={form.control}
+                    name="category"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <SelectTrigger aria-label="Revision category" className="h-9 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[60]">
+                          {REVISION_CATEGORIES.map((cat) => (
+                            <SelectItem key={cat} value={cat}>
+                              {cat}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
 
-              {/* 5. Priority & 6. Due Date Grid */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {/* Priority */}
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium">Priority</Label>
@@ -1038,16 +839,7 @@ export function TaskRevisions({
                       >
                         <SelectTrigger aria-label="Priority" className="h-9 text-xs">
                           <div className="flex items-center gap-1.5">
-                            <Flag
-                              className={cn(
-                                "size-3.5",
-                                field.value === "urgent"
-                                  ? "text-rose-600 dark:text-rose-400 fill-rose-600/30"
-                                  : field.value === "high"
-                                  ? "text-amber-600 dark:text-amber-400 fill-amber-600/30"
-                                  : "text-muted-foreground/50"
-                              )}
-                            />
+                            
                             <SelectValue />
                           </div>
                         </SelectTrigger>
@@ -1078,7 +870,7 @@ export function TaskRevisions({
 
                 {/* Due Date Picker */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium">Due Date</Label>
+                  <Label className="text-xs font-medium">Deadline</Label>
                   <Controller
                     control={form.control}
                     name="dueDate"
@@ -1124,38 +916,33 @@ export function TaskRevisions({
                     )}
                   />
                 </div>
+
+              </div>
+              
+              
+
+              {/* 3. Details (Rich text editor) */}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Details</Label>
+                <Controller
+                  control={form.control}
+                  name="details"
+                  render={({ field }) => (
+                    <RichTextEditor
+                      value={field.value}
+                      placeholder="Describe what needs to change..."
+                      onChange={field.onChange}
+                      onSubmit={() => form.handleSubmit(onSubmit)()}
+                      minHeight="110px"
+                    />
+                  )}
+                />
+                <p className="text-[10px] text-muted-foreground">
+                  Press Ctrl+Enter / Cmd+Enter in Details to submit.
+                </p>
               </div>
 
-              {/* 7. Red Flag Section matching reference screenshot */}
-              <Controller
-                control={form.control}
-                name="isRedFlag"
-                render={({ field: isRedFlagField }) => (
-                  <Controller
-                    control={form.control}
-                    name="flaggedUserIds"
-                    render={({ field: flaggedUsersField, fieldState }) => (
-                      <RevisionRedFlagCard
-                        enabled={Boolean(isRedFlagField.value)}
-                        onEnabledChange={(enabled) => {
-                          isRedFlagField.onChange(enabled)
-                          if (!enabled) {
-                            flaggedUsersField.onChange([])
-                            form.clearErrors("flaggedUserIds")
-                          }
-                        }}
-                        value={flaggedUsersField.value || []}
-                        onChange={flaggedUsersField.onChange}
-                        taskCollaborators={taskCollaborators}
-                        disabled={!canFlagUsers}
-                        error={fieldState.error?.message}
-                      />
-                    )}
-                  />
-                )}
-              />
-
-              {/* 8. Reference Files Drag & Drop Zone */}
+              {/* 5. Reference Files Drag & Drop Zone */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium">Reference Files</Label>
                 <div
@@ -1237,35 +1024,6 @@ export function TaskRevisions({
                   </div>
                 ) : null}
               </div>
-
-              {/* 9. Move to Re-Draw Checkbox: ONLY for redraw type on Complete/QA Tasks */}
-              {selectedType === "redraw" && isCompleteOrQa && (
-                <Controller
-                  control={form.control}
-                  name="moveToReDraw"
-                  render={({ field }) => (
-                    <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
-                      <Checkbox
-                        id="rev-move-redraw"
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                        className="mt-0.5"
-                      />
-                      <div className="space-y-0.5 leading-none">
-                        <label
-                          htmlFor="rev-move-redraw"
-                          className="text-xs font-semibold text-foreground cursor-pointer"
-                        >
-                          Move task to Re-Draw
-                        </label>
-                        <p className="text-[11px] text-muted-foreground">
-                          Task is currently marked as <strong>{taskStatus}</strong>. Adding this Re-Draw will move the deliverable back into Re-Draw for rework.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                />
-              )}
             </div>
 
             {/* Footer */}
@@ -1279,8 +1037,17 @@ export function TaskRevisions({
                 Cancel
               </Button>
               <Button type="submit" size="sm" className="gap-1.5">
-                <Plus className="size-3.5" />
-                <span>{selectedType === "redraw" ? "Add Re-Draw" : "Add revision"}</span>
+                {editingRevision ? (
+                  <>
+                    <Pencil className="size-3.5" />
+                    <span>Save changes</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="size-3.5" />
+                    <span>{selectedType === "redraw" ? "Create Re-Draw" : "Create revision"}</span>
+                  </>
+                )}
               </Button>
             </DialogFooter>
           </form>

@@ -8,27 +8,26 @@ export interface DeletionCheckResult {
 }
 
 /**
- * Brand deletion rule: BLOCK if any active leads, invoices, marketing spendings, or projects are linked.
+ * Brand deletion rule: Brands cannot be deleted as they are foundational organization entities.
  */
-export function checkBrandDeletion(store: StoreData, brandId: string): DeletionCheckResult {
-  const linkedLeads = store.leads.filter((l) => l.brandId === brandId).length
-  const linkedProjects = store.projects.filter((p) => p.brandId === brandId).length
-  const linkedInvoices = store.invoices.filter((i) => i.brandId === brandId).length
-  const linkedMarketing = store.marketingSpendings.filter((m) => m.brandId === brandId).length
+export function checkBrandDeletion(_store: StoreData, _brandId: string): DeletionCheckResult {
+  return {
+    allowed: false,
+    reason: "Agency brands cannot be deleted as they are core foundational entities.",
+  }
+}
 
-  if (linkedLeads > 0 || linkedProjects > 0 || linkedInvoices > 0 || linkedMarketing > 0) {
-    const parts: string[] = []
-    if (linkedProjects > 0) parts.push(`${linkedProjects} project${linkedProjects === 1 ? "" : "s"}`)
-    if (linkedInvoices > 0) parts.push(`${linkedInvoices} invoice${linkedInvoices === 1 ? "" : "s"}`)
-    if (linkedLeads > 0) parts.push(`${linkedLeads} lead${linkedLeads === 1 ? "" : "s"}`)
-    if (linkedMarketing > 0) parts.push(`${linkedMarketing} marketing record${linkedMarketing === 1 ? "" : "s"}`)
-
+/**
+ * Department deletion rule: BLOCK if it still contains teams.
+ */
+export function checkDepartmentDeletion(store: StoreData, departmentId: string): DeletionCheckResult {
+  const linkedTeams = store.teams.filter((t) => t.departmentId === departmentId).length
+  if (linkedTeams > 0) {
     return {
       allowed: false,
-      reason: `Cannot delete brand: linked to ${parts.join(", ")}. Reassign or delete them first.`,
+      reason: `Cannot delete department: ${linkedTeams} team${linkedTeams === 1 ? "" : "s"} belong to this department. Remove or reassign them first.`,
     }
   }
-
   return { allowed: true }
 }
 

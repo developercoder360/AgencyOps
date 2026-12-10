@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Controller, useForm } from "react-hook-form"
+import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
@@ -22,19 +22,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import type { TaskRolePermissions } from "@/lib/permissions"
 import type { StaffUser, Task } from "@/types"
-import { QA_FAIL_CATEGORIES } from "./types"
+import { getEffectiveQaStatus } from "./types"
 
 const onHoldSchema = z.object({
   reason: z
@@ -43,9 +35,10 @@ const onHoldSchema = z.object({
 })
 
 const qaFailSchema = z.object({
-  category: z.string().min(1, "Select a QA category"),
-  reason: z.string().min(6, "Describe what failed QA verification"),
-  evidenceName: z.string().min(2, "Provide an evidence screenshot/file name"),
+  description: z
+    .string()
+    .trim()
+    .min(1, "Description is required"),
 })
 
 interface TaskWorkflowBarProps {
@@ -56,12 +49,10 @@ interface TaskWorkflowBarProps {
   onHoldDialogOpenChange: (open: boolean) => void
   onSubmitOnHold: (reason: string) => void
   onResumeFromHold: () => void
-  onSendToQa: () => void
+  onUnderQaReview: () => void
   onQaPass: () => void
   onSubmitQaFail: (payload: {
-    category: string
-    reason: string
-    evidenceName: string
+    description: string
     redFlagUserIds: string[]
   }) => void
 }
@@ -74,10 +65,12 @@ export function TaskWorkflowBar({
   onHoldDialogOpenChange,
   onSubmitOnHold,
   onResumeFromHold,
-  onSendToQa,
+  onUnderQaReview,
   onQaPass,
   onSubmitQaFail,
 }: TaskWorkflowBarProps) {
+  const [underQaConfirmOpen, setUnderQaConfirmOpen] = React.useState(false)
+  const [qaPassConfirmOpen, setQaPassConfirmOpen] = React.useState(false)
   const [qaFailOpen, setQaFailOpen] = React.useState(false)
   const [redFlagUsers, setRedFlagUsers] = React.useState<string[]>([])
 
@@ -89,31 +82,35 @@ export function TaskWorkflowBar({
   const qaFailForm = useForm<z.infer<typeof qaFailSchema>>({
     resolver: zodResolver(qaFailSchema),
     defaultValues: {
-      category: QA_FAIL_CATEGORIES[0],
-      reason: "",
-      evidenceName: `${task.code.toLowerCase()}-qa-issue.png`,
+      description: "",
     },
   })
 
-  // Visibility rules based on role + task state
+  const qaStatus = getEffectiveQaStatus(task)
+  const allRevisionsResolved =
+    (task.revisions?.length ?? 0) === 0 ||
+    task.revisions.every((r) => Boolean(r.resolved))
+
+  // On Hold visibility
   const showPutOnHold =
     permissions.canPutOnHold &&
     task.status !== "On Hold" &&
     task.status !== "Complete"
   const showResumeHold = permissions.canPutOnHold && task.status === "On Hold"
-  const showSendToQa =
-    permissions.canSendToQa &&
-    task.status !== "QA Review" &&
-    task.status !== "Complete"
-  const showQaActions =
+
+  // QA workflow visibility (independent of task.status)
+  const showUnderQaReview =
+    permissions.canSendToQa && qaStatus === "Not Reviewed"
+  const showPassQa =
     permissions.canQaReview &&
-    task.status !== "Complete" &&
-    (task.status === "QA Review" ||
-      task.status === "Progress" ||
-      task.status === "Re-Draw")
+    (qaStatus === "Under QA Review" || qaStatus === "QA Failed") &&
+    allRevisionsResolved
+  const showFailedQa =
+    permissions.canQaReview && qaStatus === "Under QA Review"
+  const showQaActions = showPassQa || showFailedQa
 
   const hasAnyAction =
-    showPutOnHold || showResumeHold || showSendToQa || showQaActions
+    showPutOnHold || showResumeHold || showUnderQaReview || showQaActions
 
   function openHold() {
     holdForm.reset({ reason: task.onHoldReason ?? "" })
@@ -121,11 +118,9 @@ export function TaskWorkflowBar({
   }
 
   function openQaFail() {
-    setRedFlagUsers([...task.assigneeIds])
+    setRedFlagUsers([])
     qaFailForm.reset({
-      category: QA_FAIL_CATEGORIES[0],
-      reason: "",
-      evidenceName: `${task.code.toLowerCase()}-qa-issue.png`,
+      description: "",
     })
     setQaFailOpen(true)
   }
@@ -138,15 +133,21 @@ export function TaskWorkflowBar({
 
   function handleQaFailSubmit(values: z.infer<typeof qaFailSchema>) {
     onSubmitQaFail({
-      category: values.category,
-      reason: values.reason,
-      evidenceName: values.evidenceName,
+      description: values.description.trim(),
       redFlagUserIds: redFlagUsers,
     })
     setQaFailOpen(false)
   }
 
-  const taskAssignees = users.filter((u) => task.assigneeIds.includes(u.id))
+  const collaboratorIds = React.useMemo(
+    () =>
+      new Set([
+        ...task.assigneeIds,
+        ...(task.memberIds ?? []),
+      ]),
+    [task.assigneeIds, task.memberIds]
+  )
+  const taskCollaborators = users.filter((u) => collaboratorIds.has(u.id))
 
   return (
     <>
@@ -182,41 +183,45 @@ export function TaskWorkflowBar({
               </Button>
             ) : null}
 
-            {showSendToQa ? (
+            {showUnderQaReview ? (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={onSendToQa}
+                onClick={() => setUnderQaConfirmOpen(true)}
                 className="gap-1.5 text-xs"
               >
                 <SendHorizontal className="size-3.5 text-violet-600 dark:text-violet-400" />
-                Send to QA
+                Under QA Review
               </Button>
             ) : null}
           </div>
 
           {showQaActions ? (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={openQaFail}
-                className="gap-1.5 text-xs"
-              >
-                <ShieldAlert className="size-3.5" />
-                QA Fail
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={onQaPass}
-                className="gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-              >
-                <ShieldCheck className="size-3.5" />
-                QA Pass
-              </Button>
+              {showFailedQa ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={openQaFail}
+                  className="gap-1.5 text-xs"
+                >
+                  <ShieldAlert className="size-3.5" />
+                  Failed QA
+                </Button>
+              ) : null}
+              {showPassQa ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setQaPassConfirmOpen(true)}
+                  className="gap-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                >
+                  <ShieldCheck className="size-3.5" />
+                  Pass QA
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -266,17 +271,84 @@ export function TaskWorkflowBar({
         </DialogContent>
       </Dialog>
 
-      {/* QA Fail Dialog */}
+      {/* Under QA Review Confirm Dialog */}
+      <Dialog open={underQaConfirmOpen} onOpenChange={setUnderQaConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <SendHorizontal className="size-4 text-violet-600 dark:text-violet-400" />
+              Move to Under QA Review?
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to mark {task.code} as Under QA Review?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setUnderQaConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setUnderQaConfirmOpen(false)
+                onUnderQaReview()
+              }}
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Pass QA Confirm Dialog */}
+      <Dialog open={qaPassConfirmOpen} onOpenChange={setQaPassConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <ShieldCheck className="size-4" />
+              Confirm Pass QA?
+            </DialogTitle>
+            <DialogDescription>
+              Are you sure you want to mark {task.code} as QA Pass?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setQaPassConfirmOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              onClick={() => {
+                setQaPassConfirmOpen(false)
+                onQaPass()
+              }}
+            >
+              Confirm Pass QA
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Failed QA Dialog */}
       <Dialog open={qaFailOpen} onOpenChange={setQaFailOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <ShieldAlert className="size-4" />
-              QA Fail & Red-Flag Review ({task.code})
+              Failed QA ({task.code})
             </DialogTitle>
             <DialogDescription>
-              Document the failure category, reason, evidence, and any team
-              members receiving a QA red flag. Task moves to Re-Draw.
+              Provide a description of what failed QA and optionally mark task
+              collaborators with a red flag.
             </DialogDescription>
           </DialogHeader>
 
@@ -285,68 +357,33 @@ export function TaskWorkflowBar({
             className="space-y-4"
           >
             <div className="space-y-1.5">
-              <Label>Failure Category</Label>
-              <Controller
-                control={qaFailForm.control}
-                name="category"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {QA_FAIL_CATEGORIES.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="td-qa-fail-reason">Failure Details</Label>
-              <Textarea
-                id="td-qa-fail-reason"
-                rows={3}
-                placeholder="Describe exact viewport, visual, or functional issues..."
-                {...qaFailForm.register("reason")}
-              />
-              {qaFailForm.formState.errors.reason ? (
-                <p className="text-xs text-destructive">
-                  {qaFailForm.formState.errors.reason.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="td-qa-fail-evidence">
-                Evidence File / Screenshot
+              <Label htmlFor="td-qa-fail-description">
+                Description <span className="text-destructive">*</span>
               </Label>
-              <Input
-                id="td-qa-fail-evidence"
-                {...qaFailForm.register("evidenceName")}
+              <Textarea
+                id="td-qa-fail-description"
+                rows={3}
+                placeholder="Describe what failed QA verification..."
+                {...qaFailForm.register("description")}
               />
-              {qaFailForm.formState.errors.evidenceName ? (
+              {qaFailForm.formState.errors.description ? (
                 <p className="text-xs text-destructive">
-                  {qaFailForm.formState.errors.evidenceName.message}
+                  {qaFailForm.formState.errors.description.message}
                 </p>
               ) : null}
             </div>
 
             <div className="space-y-2">
               <Label className="text-xs uppercase tracking-wider text-muted-foreground">
-                Red-Flag Assignees
+                Mark as Red Flag (Optional)
               </Label>
-              <div className="space-y-1.5 rounded-lg border border-border p-3">
-                {taskAssignees.length === 0 ? (
+              <div className="space-y-1.5 rounded-lg border border-border p-3 max-h-44 overflow-y-auto">
+                {taskCollaborators.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    No assignees on this task to red-flag.
+                    No collaborators on this task.
                   </p>
                 ) : (
-                  taskAssignees.map((u) => {
+                  taskCollaborators.map((u) => {
                     const checked = redFlagUsers.includes(u.id)
                     return (
                       <label
@@ -385,7 +422,7 @@ export function TaskWorkflowBar({
                 Cancel
               </Button>
               <Button type="submit" variant="destructive">
-                Submit QA Fail → Re-Draw
+                Submit Failed QA
               </Button>
             </DialogFooter>
           </form>

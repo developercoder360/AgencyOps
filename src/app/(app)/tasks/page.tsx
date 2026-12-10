@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Controller, useForm } from "react-hook-form"
@@ -8,7 +9,9 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { toast } from "sonner"
 import {
+  Check,
   Clock,
+  Eye,
   Flag,
   Kanban,
   List,
@@ -16,8 +19,11 @@ import {
   Paperclip,
   Plus,
   RotateCcw,
+  Search,
+  SlidersHorizontal,
   Table2,
   Trash2,
+  X,
 } from "lucide-react"
 import {
   DataTable,
@@ -25,6 +31,8 @@ import {
   type FacetedFilterConfig,
 } from "@/components/data-table"
 import {
+  getEffectiveQaStatus,
+  getEntityInitials,
   getTodayIsoFromNow,
   PRIORITY_META,
   TASK_PRIORITIES,
@@ -45,6 +53,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -63,10 +76,112 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { ALL_TASK_PERMISSIONS } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
-import type { Task, TaskStatus } from "@/types"
+import type { Task, TaskPriority, TaskQaStatus, TaskStatus } from "@/types"
 import { cn } from "cn"
 
 type TasksViewMode = "board" | "list" | "table"
+
+const QA_STATUS_META: Record<
+  TaskQaStatus,
+  { classes: string; dotClass: string }
+> = {
+  "QA Pass": {
+    classes:
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    dotClass: "bg-emerald-500",
+  },
+  "QA Failed": {
+    classes:
+      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+    dotClass: "bg-rose-500",
+  },
+  "Under QA Review": {
+    classes:
+      "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
+    dotClass: "bg-violet-500",
+  },
+  "Not Reviewed": {
+    classes:
+      "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-400 dark:border-slate-500/30",
+    dotClass: "bg-slate-400",
+  },
+}
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
+
+function formatDateTimeParts(
+  value?: string | null,
+  fallbackTime?: string
+): { date: string; time?: string } | null {
+  if (!value) return null
+  const datePart = value.slice(0, 10)
+  const parts = datePart.split("-")
+  let formattedDate = datePart
+  if (parts.length === 3) {
+    const monthIdx = parseInt(parts[1], 10) - 1
+    const day = parseInt(parts[2], 10)
+    if (monthIdx >= 0 && monthIdx < 12 && !Number.isNaN(day)) {
+      formattedDate = `${MONTH_NAMES[monthIdx]} ${day}, ${parts[0]}`
+    }
+  }
+
+  let formattedTime: string | undefined = fallbackTime
+  const timeMatch = value.match(/[T ](\d{2}):(\d{2})/)
+  if (timeMatch) {
+    const hours24 = parseInt(timeMatch[1], 10)
+    const minutes = timeMatch[2]
+    if (!Number.isNaN(hours24)) {
+      const period = hours24 >= 12 ? "PM" : "AM"
+      const hours12 = hours24 % 12 || 12
+      formattedTime = `${hours12}:${minutes} ${period}`
+    }
+  }
+
+  return { date: formattedDate, time: formattedTime }
+}
+
+function getTaskStartDateTime(task: Task): string | null {
+  const base = task.startDate || task.createdAt
+  if (!base) return null
+  if (/[T ]\d{2}:\d{2}/.test(base)) return base
+  const createdAct = (task.activity ?? []).find((a) =>
+    a.action?.toLowerCase().includes("created")
+  )
+  if (createdAct?.timestamp && /[T ]\d{2}:\d{2}/.test(createdAct.timestamp)) {
+    const timePart = createdAct.timestamp.slice(10)
+    return `${base.slice(0, 10)}${timePart}`
+  }
+  return base
+}
+
+function getTaskCompletedDate(task: Task): string | null {
+  if (task.completedAt) return task.completedAt
+  const passQa = task.qaHistory?.find((q) => q.outcome === "Pass")
+  if (passQa?.timestamp) return passQa.timestamp
+  const completeActivity = (task.activity ?? []).find(
+    (a) =>
+      a.field?.toLowerCase() === "status" &&
+      (a.toValue === "Complete" || a.toValue?.toLowerCase() === "complete")
+  )
+  if (completeActivity?.timestamp) return completeActivity.timestamp
+  if (task.status === "Complete") {
+    return task.dueDate || task.createdAt
+  }
+  return null
+}
 
 const VIEW_STORAGE_KEY = "agencyops:tasks:view"
 const VALID_VIEWS = new Set<TasksViewMode>(["board", "list", "table"])
@@ -127,8 +242,130 @@ function TasksPageContent() {
   }, [])
 
   const [brandFilter, setBrandFilter] = React.useState("all")
+  const [tableQaStatuses, setTableQaStatuses] = React.useState<TaskQaStatus[]>([])
+  const [tablePriorities, setTablePriorities] = React.useState<TaskPriority[]>([])
+  const [tableBrandIds, setTableBrandIds] = React.useState<string[]>([])
+  const [tableUserIds, setTableUserIds] = React.useState<string[]>([])
+  const [tableProjectIds, setTableProjectIds] = React.useState<string[]>([])
+  const [hasRevisionOnly, setHasRevisionOnly] = React.useState(false)
+  const [noTeamMembersOnly, setNoTeamMembersOnly] = React.useState(false)
+  const [userFilterQuery, setUserFilterQuery] = React.useState("")
+  const [projectFilterQuery, setProjectFilterQuery] = React.useState("")
+  const [brandFilterQuery, setBrandFilterQuery] = React.useState("")
   const [createOpen, setCreateOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState<Task | null>(null)
+
+  const activeExtraFilterCount =
+    tableQaStatuses.length +
+    tablePriorities.length +
+    tableBrandIds.length +
+    tableUserIds.length +
+    tableProjectIds.length +
+    (hasRevisionOnly ? 1 : 0) +
+    (noTeamMembersOnly ? 1 : 0)
+
+  const resetExtraTableFilters = React.useCallback(() => {
+    setTableQaStatuses([])
+    setTablePriorities([])
+    setTableBrandIds([])
+    setTableUserIds([])
+    setTableProjectIds([])
+    setHasRevisionOnly(false)
+    setNoTeamMembersOnly(false)
+    setUserFilterQuery("")
+    setProjectFilterQuery("")
+    setBrandFilterQuery("")
+  }, [])
+
+  const matchedFilterUsers = React.useMemo(() => {
+    const q = userFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return users
+      .filter(
+        (u) =>
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.role.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [users, userFilterQuery])
+
+  const matchedFilterProjects = React.useMemo(() => {
+    const q = projectFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return projects
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.brandName.toLowerCase().includes(q) ||
+          p.code.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [projects, projectFilterQuery])
+
+  const matchedFilterBrands = React.useMemo(() => {
+    const q = brandFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return brands
+      .filter(
+        (b) =>
+          b.name.toLowerCase().includes(q) ||
+          b.logoText.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [brands, brandFilterQuery])
+
+  const tableTasks = React.useMemo(() => {
+    return tasks.filter((t) => {
+      if (
+        tableQaStatuses.length > 0 &&
+        !tableQaStatuses.includes(getEffectiveQaStatus(t))
+      ) {
+        return false
+      }
+      if (tablePriorities.length > 0 && !tablePriorities.includes(t.priority)) {
+        return false
+      }
+      if (tableBrandIds.length > 0 && !tableBrandIds.includes(t.brandId)) {
+        return false
+      }
+      if (tableUserIds.length > 0) {
+        const memberIdSet = new Set([
+          ...t.assigneeIds,
+          ...(t.memberIds ?? []),
+        ])
+        if (!tableUserIds.some((id) => memberIdSet.has(id))) {
+          return false
+        }
+      }
+      if (
+        tableProjectIds.length > 0 &&
+        !tableProjectIds.includes(t.projectId)
+      ) {
+        return false
+      }
+      if (hasRevisionOnly && (t.revisions?.length ?? 0) === 0) {
+        return false
+      }
+      if (noTeamMembersOnly) {
+        const memberCount = new Set([
+          ...t.assigneeIds,
+          ...(t.memberIds ?? []),
+        ]).size
+        if (memberCount > 0) return false
+      }
+      return true
+    })
+  }, [
+    tasks,
+    tableQaStatuses,
+    tablePriorities,
+    tableBrandIds,
+    tableUserIds,
+    tableProjectIds,
+    hasRevisionOnly,
+    noTeamMembersOnly,
+  ])
 
   const nowMs = useClientNow()
   const todayIso = getTodayIsoFromNow(nowMs)
@@ -274,28 +511,122 @@ function TasksPageContent() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Task" />
         ),
-        cell: ({ row }) => (
-          <div className="max-w-[260px]">
-            <div className="truncate font-medium">{row.original.title}</div>
-            <div className="truncate text-xs text-muted-foreground">
-              {row.original.projectName}
+        cell: ({ row }) => {
+          const revs = row.original.revisions || []
+          const openRevisions = revs.filter(
+            (r) => r.status !== "approved" && r.status !== "rejected"
+          ).length
+          const redrawCount = revs.filter((r) => r.type === "redraw").length
+          const commentCount = row.original.comments?.length ?? 0
+
+          return (
+            <div className="max-w-[280px] space-y-1">
+              <div className="truncate font-medium text-foreground">
+                {row.original.title}
+              </div>
+              <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
+                <span
+                  title={`${revs.length} revisions (${openRevisions} open)${redrawCount > 0 ? ` · ${redrawCount} Re-Draw` : ""}`}
+                  className={cn(
+                    "inline-flex items-center gap-1",
+                    openRevisions > 0 &&
+                      "font-medium text-amber-600 dark:text-amber-400"
+                  )}
+                >
+                  <RotateCcw className="size-3 shrink-0" />
+                  <span>
+                    {openRevisions > 0
+                      ? `${openRevisions}/${revs.length}`
+                      : revs.length}
+                  </span>
+                  {redrawCount > 0 ? (
+                    <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                      · {redrawCount} RD
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  title={`${commentCount} comments`}
+                  className="inline-flex items-center gap-1"
+                >
+                  <MessageSquare className="size-3 shrink-0" />
+                  <span>{commentCount}</span>
+                </span>
+              </div>
             </div>
-          </div>
-        ),
+          )
+        },
       },
       {
-        accessorKey: "brandName",
-        header: "Brand",
-        cell: ({ row }) => (
-          <Badge variant="outline" className="font-normal">
-            {row.original.brandName}
-          </Badge>
+        accessorKey: "projectName",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Project" />
         ),
+        cell: ({ row }) => {
+          const brand = brands.find(
+            (b) =>
+              b.id === row.original.brandId ||
+              b.name === row.original.brandName
+          )
+          return (
+            <div className="flex max-w-[220px] items-center gap-2.5">
+              {brand?.logoUrl ? (
+                <Image
+                  src={brand.logoUrl}
+                  alt={row.original.brandName}
+                  width={24}
+                  height={24}
+                  unoptimized
+                  className="size-6 shrink-0 rounded-md border border-border object-cover"
+                />
+              ) : (
+                <span
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                  style={{ backgroundColor: brand?.primaryColor || "#2563EB" }}
+                  title={row.original.brandName}
+                >
+                  {brand?.logoText ||
+                    getEntityInitials(row.original.brandName, 2)}
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-foreground">
+                  {row.original.projectName}
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {row.original.brandName}
+                </div>
+              </div>
+            </div>
+          )
+        },
       },
       {
         accessorKey: "status",
         header: "Status",
         cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        id: "qaStatus",
+        accessorFn: (row) => getEffectiveQaStatus(row),
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="QA Status" />
+        ),
+        cell: ({ row }) => {
+          const qaStatus = getEffectiveQaStatus(row.original)
+          const meta = QA_STATUS_META[qaStatus]
+          return (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+                meta.classes
+              )}
+            >
+              <span className={cn("size-1.5 shrink-0 rounded-full", meta.dotClass)} />
+              {qaStatus}
+            </span>
+          )
+        },
       },
       {
         accessorKey: "priority",
@@ -313,15 +644,44 @@ function TasksPageContent() {
         ),
       },
       {
-        id: "assignees",
-        header: "Assignees",
+        id: "members",
+        accessorFn: (row) => {
+          const memberIdSet = new Set([
+            ...row.assigneeIds,
+            ...(row.memberIds ?? []),
+          ])
+          const people = users.filter((u) => memberIdSet.has(u.id))
+          return people.length > 0
+            ? people.map((u) => u.name).join(", ")
+            : "Unassigned"
+        },
+        getUniqueValues: (row) =>
+          Array.from(new Set([...row.assigneeIds, ...(row.memberIds ?? [])])),
+        header: "Members",
+        enableGlobalFilter: false,
+        filterFn: (row, _columnId, filterValue: string[]) => {
+          if (!Array.isArray(filterValue) || filterValue.length === 0) {
+            return true
+          }
+          const memberIdSet = new Set([
+            ...row.original.assigneeIds,
+            ...(row.original.memberIds ?? []),
+          ])
+          return filterValue.some((userId) => memberIdSet.has(userId))
+        },
         cell: ({ row }) => {
-          const people = users.filter((u) =>
-            row.original.assigneeIds.includes(u.id)
-          )
+          const memberIdSet = new Set([
+            ...row.original.assigneeIds,
+            ...(row.original.memberIds ?? []),
+          ])
+          const people = users.filter((u) => memberIdSet.has(u.id))
           return (
             <div className="flex items-center gap-2">
-              <AvatarGroup people={people} max={2} />
+              {people.length > 0 ? (
+                <AvatarGroup people={people} max={3} />
+              ) : (
+                <span className="text-xs text-muted-foreground">Unassigned</span>
+              )}
               {row.original.redFlaggedUserIds.length > 0 ? (
                 <Flag
                   className="size-3.5 text-rose-600 dark:text-rose-400"
@@ -333,131 +693,26 @@ function TasksPageContent() {
         },
       },
       {
-        id: "revisions",
-        accessorFn: (row) => {
-          const revs = row.revisions || []
-          if (revs.length === 0) return "None"
-          const openRevs = revs.filter(
-            (r) => r.status !== "approved" && r.status !== "rejected"
-          ).length
-          const redraws = revs.filter((r) => r.type === "redraw").length
-          const parts: string[] = []
-          if (openRevs > 0) {
-            parts.push(`${openRevs} open / ${revs.length}`)
-          } else {
-            parts.push(`${revs.length} total`)
-          }
-          if (redraws > 0) {
-            parts.push(`${redraws} Re-Draw`)
-          }
-          return parts.join(" · ")
-        },
+        id: "startDate",
+        accessorFn: (row) => row.startDate || row.createdAt || "",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Revisions" />
+          <DataTableColumnHeader column={column} title="Start Date" />
         ),
-        sortingFn: (rowA, rowB) => {
-          const aCount = rowA.original.revisions?.length || 0
-          const bCount = rowB.original.revisions?.length || 0
-          return aCount - bCount
-        },
-        filterFn: (row, _columnId, filterValue: string[]) => {
-          if (!filterValue || filterValue.length === 0) return true
-          const revs = row.original.revisions || []
-          const openRevs = revs.filter(
-            (r) => r.status !== "approved" && r.status !== "rejected"
-          ).length
-          const openRedraws = revs.filter(
-            (r) => r.type === "redraw" && r.status !== "approved" && r.status !== "rejected"
-          ).length
-          const hasRevision = revs.some((r) => r.type !== "redraw")
-          const hasRedraw = revs.some((r) => r.type === "redraw")
-
-          return filterValue.some((val) => {
-            if (val === "has_open") return openRevs > 0
-            if (val === "has_open_redraw") return openRedraws > 0
-            if (val === "type_revision") return hasRevision
-            if (val === "type_redraw") return hasRedraw
-            if (val === "prio_urgent") return revs.some((r) => r.priority === "urgent")
-            if (val === "prio_high") return revs.some((r) => r.priority === "high")
-            if (val === "prio_regular") return revs.some((r) => r.priority === "regular")
-            if (val === "all_approved") return revs.length > 0 && openRevs === 0
-            if (val === "none") return revs.length === 0
-            return false
-          })
-        },
         cell: ({ row }) => {
-          const revs = row.original.revisions || []
-          if (revs.length === 0) {
+          const parts = formatDateTimeParts(
+            getTaskStartDateTime(row.original),
+            "9:00 AM"
+          )
+          if (!parts) {
             return <span className="text-xs text-muted-foreground">—</span>
           }
-          const openRevs = revs.filter(
-            (r) => r.status !== "approved" && r.status !== "rejected"
-          ).length
-          const redrawCount = revs.filter((r) => r.type === "redraw").length
-
           return (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 text-xs tabular-nums",
-                openRevs > 0
-                  ? "font-medium text-amber-600 dark:text-amber-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              <RotateCcw className="size-3 shrink-0" />
-              {openRevs > 0
-                ? `${openRevs} open / ${revs.length}`
-                : `${revs.length}`}
-              {redrawCount > 0 ? (
-                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                  {" · "}{redrawCount} Re-Draw
-                </span>
-              ) : null}
-            </span>
-          )
-        },
-      },
-      {
-        id: "client",
-        accessorFn: (row) => {
-          if (!row.clientId) return ""
-          const c = signups.find((s) => s.id === row.clientId)
-          return c ? c.name : row.clientId
-        },
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Client" />
-        ),
-        cell: ({ row }) => {
-          if (!row.original.clientId) return <span className="text-muted-foreground text-xs">—</span>
-          const c = signups.find((s) => s.id === row.original.clientId)
-          return (
-            <div className="max-w-[140px] truncate text-xs">
-              <span className="font-medium">{c?.name || row.original.clientId}</span>
-              {c?.email ? (
-                <span className="block text-[11px] text-muted-foreground truncate">{c.email}</span>
-              ) : null}
-            </div>
-          )
-        },
-      },
-      {
-        id: "lead",
-        accessorFn: (row) => {
-          if (!row.leadId) return ""
-          const l = leads.find((x) => x.id === row.leadId)
-          return l ? l.name : row.leadId
-        },
-        header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Lead" />
-        ),
-        cell: ({ row }) => {
-          if (!row.original.leadId) return <span className="text-muted-foreground text-xs">—</span>
-          const l = leads.find((x) => x.id === row.original.leadId)
-          return (
-            <div className="max-w-[140px] truncate text-xs">
-              <span className="font-medium">{l?.name || row.original.leadId}</span>
-              {l?.company ? (
-                <span className="block text-[11px] text-muted-foreground truncate">{l.company}</span>
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div className="font-medium text-foreground">{parts.date}</div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
               ) : null}
             </div>
           )
@@ -466,23 +721,62 @@ function TasksPageContent() {
       {
         accessorKey: "dueDate",
         header: ({ column }) => (
-          <DataTableColumnHeader column={column} title="Due Date" />
+          <DataTableColumnHeader column={column} title="Deadline" />
         ),
         cell: ({ row }) => {
           const overdue =
             row.original.status !== "Complete" &&
             row.original.dueDate < todayIso
+          const parts = formatDateTimeParts(row.original.dueDate, "11:59 PM")
+          if (!parts) {
+            return <span className="text-xs text-muted-foreground">—</span>
+          }
           return (
-            <span
-              className={cn(
-                "text-xs tabular-nums",
-                overdue
-                  ? "font-semibold text-rose-600 dark:text-rose-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              {row.original.dueDate}
-            </span>
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div
+                className={cn(
+                  "font-medium",
+                  overdue
+                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                    : "text-foreground"
+                )}
+              >
+                {parts.date}
+              </div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        id: "completedOn",
+        accessorFn: (row) => getTaskCompletedDate(row) ?? "",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Completed On" />
+        ),
+        cell: ({ row }) => {
+          const parts = formatDateTimeParts(
+            getTaskCompletedDate(row.original),
+            "5:00 PM"
+          )
+          if (!parts) {
+            return <span className="text-xs text-muted-foreground/60">—</span>
+          }
+          return (
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div className="font-medium text-emerald-600 dark:text-emerald-400">
+                {parts.date}
+              </div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
+              ) : null}
+            </div>
           )
         },
       },
@@ -496,28 +790,37 @@ function TasksPageContent() {
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => openTask(row.original.id)}
+              className="gap-1"
+              onClick={(e) => {
+                e.stopPropagation()
+                openTask(row.original.id)
+              }}
             >
-              Details
+              <Eye className="size-3.5" />
+              View
             </Button>
             {permissions.canDeleteOrMove ? (
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
-                onClick={() => promptDelete(row.original)}
-                className="text-destructive hover:bg-destructive/10"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  promptDelete(row.original)
+                }}
+                className="gap-1 text-destructive hover:bg-destructive/10"
                 aria-label={`Delete ${row.original.code}`}
                 title="Delete task"
               >
                 <Trash2 className="size-3.5" />
+                Delete
               </Button>
             ) : null}
           </div>
         ),
       },
     ],
-    [users, signups, leads, promptDelete, todayIso, openTask, permissions.canDeleteOrMove]
+    [brands, users, promptDelete, todayIso, openTask, permissions.canDeleteOrMove]
   )
 
   const facetedFilters = React.useMemo<FacetedFilterConfig[]>(
@@ -527,43 +830,8 @@ function TasksPageContent() {
         title: "Status",
         options: TASK_STATUSES.map((s) => ({ label: s, value: s })),
       },
-      {
-        columnId: "priority",
-        title: "Priority",
-        options: TASK_PRIORITIES.map((p) => ({ label: p, value: p })),
-      },
-      {
-        columnId: "client",
-        title: "Client",
-        options: signups.map((s) => ({ label: s.name, value: s.name })),
-      },
-      {
-        columnId: "lead",
-        title: "Lead",
-        options: leads.map((l) => ({ label: l.name, value: l.name })),
-      },
-      {
-        columnId: "revisions",
-        title: "Revisions",
-        options: [
-          { label: "Has open revisions", value: "has_open" },
-          { label: "Has open Re-Draw", value: "has_open_redraw" },
-          { label: "Type: Revision", value: "type_revision" },
-          { label: "Type: Re-Draw", value: "type_redraw" },
-          { label: "Priority: Urgent", value: "prio_urgent" },
-          { label: "Priority: High", value: "prio_high" },
-          { label: "Priority: Regular", value: "prio_regular" },
-          { label: "All revisions approved", value: "all_approved" },
-          { label: "No revisions", value: "none" },
-        ],
-      },
-      {
-        columnId: "brandName",
-        title: "Brand",
-        options: brands.map((b) => ({ label: b.name, value: b.name })),
-      },
     ],
-    [brands, signups, leads]
+    []
   )
 
   return (
@@ -821,10 +1089,440 @@ function TasksPageContent() {
       ) : (
         <DataTable
           columns={columns}
-          data={tasks}
+          data={tableTasks}
           searchPlaceholder="Search tasks..."
           facetedFilters={facetedFilters}
           dateField="dueDate"
+          dateRangeLabel="Deadline range"
+          filterExtra={
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={cn(
+                    "h-8 gap-1.5 border-dashed",
+                    activeExtraFilterCount > 0 &&
+                      "border-solid border-primary/50"
+                  )}
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>Filters</span>
+                  {activeExtraFilterCount > 0 ? (
+                    <>
+                      <span className="mx-0.5 h-3.5 w-px bg-border" />
+                      <Badge
+                        variant="secondary"
+                        className="rounded-sm px-1.5 font-normal"
+                      >
+                        {activeExtraFilterCount}
+                      </Badge>
+                    </>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[340px] sm:w-[400px] p-0">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                  <span className="text-xs font-semibold text-foreground">
+                    Filter Tasks
+                  </span>
+                  {activeExtraFilterCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={resetExtraTableFilters}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Clear all ({activeExtraFilterCount})
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="max-h-[65vh] space-y-4 overflow-y-auto p-3">
+                  {/* User search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      User
+                    </div>
+                    {tableUserIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableUserIds.map((uid) => {
+                          const u = users.find((x) => x.id === uid)
+                          return (
+                            <Badge
+                              key={uid}
+                              variant="secondary"
+                              className="gap-1 pr-1 text-[11px] font-normal"
+                            >
+                              {u?.name || uid}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    prev.filter((id) => id !== uid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${u?.name || uid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={userFilterQuery}
+                        onChange={(e) => setUserFilterQuery(e.target.value)}
+                        placeholder="Search users by name or email..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {userFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterUsers.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No users found.
+                          </div>
+                        ) : (
+                          matchedFilterUsers.map((u) => {
+                            const checked = tableUserIds.includes(u.id)
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== u.id)
+                                      : [...prev, u.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {u.name}
+                                  <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                                    {u.role}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Project search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Project
+                    </div>
+                    {tableProjectIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableProjectIds.map((pid) => {
+                          const p = projects.find((x) => x.id === pid)
+                          return (
+                            <Badge
+                              key={pid}
+                              variant="secondary"
+                              className="gap-1 pr-1 text-[11px] font-normal"
+                            >
+                              {p?.name || pid}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableProjectIds((prev) =>
+                                    prev.filter((id) => id !== pid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${p?.name || pid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={projectFilterQuery}
+                        onChange={(e) => setProjectFilterQuery(e.target.value)}
+                        placeholder="Search projects by name or brand..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {projectFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterProjects.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No projects found.
+                          </div>
+                        ) : (
+                          matchedFilterProjects.map((p) => {
+                            const checked = tableProjectIds.includes(p.id)
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableProjectIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== p.id)
+                                      : [...prev, p.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {p.name}
+                                  <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                                    {p.brandName}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Brand search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Brand
+                    </div>
+                    {tableBrandIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableBrandIds.map((bid) => {
+                          const b = brands.find((x) => x.id === bid)
+                          return (
+                            <Badge
+                              key={bid}
+                              variant="secondary"
+                              className="gap-1.5 pr-1 text-[11px] font-normal"
+                            >
+                              <span
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor: b?.primaryColor || "#2563EB",
+                                }}
+                              />
+                              <span>{b?.name || bid}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    prev.filter((id) => id !== bid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${b?.name || bid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={brandFilterQuery}
+                        onChange={(e) => setBrandFilterQuery(e.target.value)}
+                        placeholder="Search brands..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {brandFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterBrands.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No brands found.
+                          </div>
+                        ) : (
+                          matchedFilterBrands.map((b) => {
+                            const checked = tableBrandIds.includes(b.id)
+                            return (
+                              <button
+                                key={b.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== b.id)
+                                      : [...prev, b.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="size-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: b.primaryColor }}
+                                  />
+                                  <span className="truncate font-medium">
+                                    {b.name}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* QA Status */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      QA Status
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          "QA Pass",
+                          "QA Failed",
+                          "Under QA Review",
+                          "Not Reviewed",
+                        ] as TaskQaStatus[]
+                      ).map((status) => {
+                        const checked = tableQaStatuses.includes(status)
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() =>
+                              setTableQaStatuses((prev) =>
+                                checked
+                                  ? prev.filter((s) => s !== status)
+                                  : [...prev, status]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                QA_STATUS_META[status].dotClass
+                              )}
+                            />
+                            <span>{status}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Priority */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Priority
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TASK_PRIORITIES.map((p) => {
+                        const checked = tablePriorities.includes(p)
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() =>
+                              setTablePriorities((prev) =>
+                                checked
+                                  ? prev.filter((x) => x !== p)
+                                  : [...prev, p]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            <Flag
+                              className={cn(
+                                "size-3",
+                                PRIORITY_META[p].flagClass
+                              )}
+                            />
+                            <span>{p}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Conditions */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Conditions
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHasRevisionOnly((prev) => !prev)}
+                        aria-pressed={hasRevisionOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          hasRevisionOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {hasRevisionOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has revision</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setNoTeamMembersOnly((prev) => !prev)}
+                        aria-pressed={noTeamMembersOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          noTeamMembersOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {noTeamMembersOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has no team members</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          }
+          hasExtraFilters={activeExtraFilterCount > 0}
+          onResetExtraFilters={resetExtraTableFilters}
           exportModule="Tasks"
           onRowClick={(task) => openTask(task.id)}
         />
