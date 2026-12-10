@@ -2,6 +2,7 @@ import type {
   AppNotification,
   AttendanceRecord,
   Brand,
+  BriefRecord,
   City,
   CurrencyCode,
   ExportLog,
@@ -12,8 +13,10 @@ import type {
   Lead,
   LeadSource,
   LeaveBalance,
+  LeavePolicy,
   LeaveRequest,
   LeaveType,
+  SpecialWorkDay,
   MarketingSpend,
   ModulePermissions,
   PaymentGateway,
@@ -40,6 +43,7 @@ export interface StoreData {
   users: StaffUser[]
   leads: Lead[]
   signups: SignUp[]
+  briefs: BriefRecord[]
   invoices: Invoice[]
   transactions: Transaction[]
   marketingSpendings: MarketingSpend[]
@@ -57,7 +61,9 @@ export interface StoreData {
   leaveRequests: LeaveRequest[]
   leaveTypes: LeaveType[]
   leaveBalances: LeaveBalance[]
+  leavePolicies: LeavePolicy[]
   shiftSchedules: ShiftSchedule[]
+  specialWorkDays: SpecialWorkDay[]
   holidays: Holiday[]
   exportLogs: ExportLog[]
 }
@@ -279,6 +285,7 @@ export function createInitialEmptyData(): StoreData {
     users: [DEFAULT_ADMIN_USER],
     leads: [],
     signups: [],
+    briefs: [],
     invoices: [],
     transactions: [],
     marketingSpendings: [],
@@ -310,7 +317,9 @@ export function createInitialEmptyData(): StoreData {
         carryForward: 0,
       },
     ],
+    leavePolicies: [],
     shiftSchedules: [...DEFAULT_SHIFTS],
+    specialWorkDays: [],
     holidays: [],
     exportLogs: [],
   }

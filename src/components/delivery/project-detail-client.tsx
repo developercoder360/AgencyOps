@@ -76,6 +76,12 @@ import {
 } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  EMPTY_DOC,
+  RichTextEditor,
+  RichTextViewer,
+  jsonDocToPlainText,
+} from "@/components/rich-text"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/types"
 
@@ -90,14 +96,18 @@ export function ProjectDetailClient({
     users,
     signups,
     leads,
+    chatThreads,
     getProjectById,
     updateProject,
     addProjectComment,
+    createChatThread,
+    sendMessage,
   } = useStore()
 
   const project = getProjectById(initialProject.id) ?? initialProject
   const [activeTab, setActiveTab] = React.useState<string>("overview")
   const [newComment, setNewComment] = React.useState("")
+  const [chatDraftDoc, setChatDraftDoc] = React.useState<Record<string, unknown>>(EMPTY_DOC)
   const [taskSearchQuery, setTaskSearchQuery] = React.useState("")
   const [taskStatusFilter, setTaskStatusFilter] = React.useState("all")
   const [addMemberOpen, setAddMemberOpen] = React.useState(false)
@@ -120,6 +130,33 @@ export function ProjectDetailClient({
     [storeFiles, project.id]
   )
   const comments = project.comments || []
+
+  const projectThread = React.useMemo(
+    () => chatThreads.find((t) => t.projectId === project.id),
+    [chatThreads, project.id]
+  )
+
+  const handleSendProjectChat = () => {
+    const plain = jsonDocToPlainText(chatDraftDoc).trim()
+    if (!plain) return
+    let threadId = projectThread?.id
+    if (!threadId) {
+      const created = createChatThread({
+        projectId: project.id,
+        projectName: project.name,
+        brandName: project.brandName,
+        participantIds: [project.managerId, ...(project.memberIds ?? [])].filter(Boolean),
+        lastMessagePreview: plain,
+        lastMessageAt: new Date().toISOString().slice(0, 10),
+      })
+      threadId = created.id
+    }
+    sendMessage(threadId, plain, undefined, undefined, {
+      richContent: chatDraftDoc,
+    })
+    setChatDraftDoc(EMPTY_DOC)
+    toast.success("Message sent to project chat")
+  }
 
   const projectTasks = React.useMemo(
     () => tasks.filter((t) => t.projectId === project.id),
@@ -514,55 +551,77 @@ export function ProjectDetailClient({
         }
       />
 
-      {/* 2. Executive KPI Ribbon: Unified Delivery & Task Metrics + Project Timeline */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-4">
-        {/* Metric 1: Unified Delivery Progress & Task Status Metrics */}
-        <Card className="flex flex-col justify-between p-4 shadow-xs lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-medium text-muted-foreground">
-                Delivery & Task Metrics
-              </span>
-              <span className="text-border">|</span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-lg font-bold tracking-tight tabular-nums text-foreground">
-                  {project.progress}%
-                </span>
-                <span className="text-[11px] text-muted-foreground">Overall</span>
-              </div>
-              <Badge variant="secondary" className="font-mono text-[10px] px-1.5 py-0">
-                {taskStats.total} Tasks
+      {/* 2. Compact 4-Card Executive Summary Strip */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Card 1: Overall Progress */}
+        <Card className="flex flex-col justify-between p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              Overall Progress
+            </span>
+            {taskStats.flagged > 0 ? (
+              <Badge variant="destructive" className="text-[10px]">
+                {taskStats.flagged} Flagged
               </Badge>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {taskStats.flagged > 0 ? (
-                <Badge variant="destructive" className="text-[10px]">
-                  {taskStats.flagged} Flagged
-                </Badge>
-              ) : (
-                <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <ShieldCheck className="size-3.5" />
-                  QA Clean
-                </span>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground gap-0.5"
-                onClick={() => {
-                  setActiveTab("tasks")
-                  setTaskStatusFilter("all")
-                }}
-              >
-                View Tasks
-                <ChevronRight className="size-3" />
-              </Button>
-            </div>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <ShieldCheck className="size-3" />
+                QA Clean
+              </span>
+            )}
           </div>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-bold tracking-tight tabular-nums text-foreground">
+              {project.progress}%
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {taskStats.completed}/{taskStats.total} tasks done
+            </span>
+          </div>
+          <div className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            {taskStats.total > 0 ? (
+              progressSegments.map((seg) =>
+                seg.count > 0 ? (
+                  <div
+                    key={seg.key}
+                    style={{ width: `${(seg.count / taskStats.total) * 100}%` }}
+                    className={cn(seg.barClass, "transition-all")}
+                    title={`${seg.label}: ${seg.count}`}
+                  />
+                ) : null
+              )
+            ) : (
+              <div
+                style={{ width: `${Math.min(100, Math.max(0, project.progress))}%` }}
+                className={cn(
+                  project.status === "Complete" ? "bg-emerald-500" : "bg-blue-500",
+                  "transition-all"
+                )}
+              />
+            )}
+          </div>
+        </Card>
 
-          {/* Interactive Workflow Status Breakdown */}
-          <div className="my-2.5 flex flex-wrap gap-1.5">
+        {/* Card 2: Task Breakdown */}
+        <Card className="flex flex-col justify-between p-4 shadow-xs sm:col-span-2 xl:col-span-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              Task Workflow Breakdown
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground gap-0.5"
+              onClick={() => {
+                setActiveTab("tasks")
+                setTaskStatusFilter("all")
+              }}
+            >
+              All {taskStats.total} Tasks
+              <ChevronRight className="size-3" />
+            </Button>
+          </div>
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:grid-cols-7">
             {taskMetricPills.map((item) => {
               const isSelectedFilter =
                 activeTab === "tasks" && taskStatusFilter === item.key
@@ -576,7 +635,7 @@ export function ProjectDetailClient({
                   }}
                   title={item.title}
                   className={cn(
-                    "flex min-w-[74px] flex-1 flex-col items-center justify-center rounded-md border py-1.5 px-1.5 text-center transition-all cursor-pointer",
+                    "flex flex-col items-center justify-center rounded-md border py-1.5 px-1 text-center transition-all cursor-pointer",
                     item.boxClass,
                     isSelectedFilter && "ring-1 ring-primary border-primary/60"
                   )}
@@ -591,51 +650,14 @@ export function ProjectDetailClient({
               )
             })}
           </div>
-
-          {/* Single Unified Progress Bar */}
-          <div className="space-y-1.5">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted/60">
-              {taskStats.total > 0 ? (
-                progressSegments.map((seg) =>
-                  seg.count > 0 ? (
-                    <div
-                      key={seg.key}
-                      style={{ width: `${(seg.count / taskStats.total) * 100}%` }}
-                      className={cn(seg.barClass, "transition-all")}
-                      title={`${seg.label}: ${seg.count}`}
-                    />
-                  ) : null
-                )
-              ) : (
-                <div
-                  style={{ width: `${Math.min(100, Math.max(0, project.progress))}%` }}
-                  className={cn(
-                    project.status === "Complete" ? "bg-emerald-500" : "bg-blue-500",
-                    "transition-all"
-                  )}
-                  title={`Project Progress: ${project.progress}%`}
-                />
-              )}
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>
-                {taskStats.completed}/{taskStats.total} completed ({taskStats.completionPercentage}%)
-              </span>
-              <span>
-                {taskStats.openRevisions > 0
-                  ? `${taskStats.openRevisions} open revision${taskStats.openRevisions === 1 ? "" : "s"}`
-                  : "No open revisions"}
-              </span>
-            </div>
-          </div>
         </Card>
 
-        {/* Metric 2: Project Timeline */}
-        <Card className="flex flex-col justify-between p-4 shadow-xs lg:col-span-4">
-          <div className="flex items-center justify-between">
+        {/* Card 3: Project Timeline */}
+        <Card className="flex flex-col justify-between p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Clock className="size-3.5 text-primary" />
-              Project Timeline
+              Schedule
             </span>
             <span
               className={cn(
@@ -645,48 +667,33 @@ export function ProjectDetailClient({
                   : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
               )}
             >
-              <Clock className="size-3" />
               {deadlineInfo.text}
             </span>
           </div>
-
-          <div className="my-2.5 grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-md border border-border/50 bg-muted/20 p-2.5">
-              <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Calendar className="size-3 text-muted-foreground" />
-                <span>Kickoff</span>
-              </div>
-              <div className="mt-1 font-semibold tabular-nums text-foreground">
+          <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <div className="text-[10px] text-muted-foreground">Kickoff</div>
+              <div className="font-semibold tabular-nums text-foreground">
                 {project.startDate || "N/A"}
               </div>
             </div>
-
-            <div className="rounded-md border border-border/50 bg-muted/20 p-2.5">
-              <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Clock className="size-3 text-muted-foreground" />
-                <span>Target Deadline</span>
-              </div>
-              <div className="mt-1 font-semibold tabular-nums text-foreground">
+            <div>
+              <div className="text-[10px] text-muted-foreground">Deadline</div>
+              <div className="font-semibold tabular-nums text-foreground">
                 {project.deadline || "N/A"}
               </div>
             </div>
           </div>
-
-          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+          <div className="mt-2 flex items-center justify-between border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
             <span>
               {deadlineInfo.spanDays !== null
-                ? `${deadlineInfo.spanDays}d project window`
-                : `Status: ${project.status}`}
+                ? `${deadlineInfo.spanDays}d window`
+                : project.status}
             </span>
-            <span
-              className={cn(
-                "font-medium",
-                deadlineInfo.isOverdue
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-emerald-600 dark:text-emerald-400"
-              )}
-            >
-              {deadlineInfo.isOverdue ? "Behind schedule" : "On schedule"}
+            <span>
+              {taskStats.openRevisions > 0
+                ? `${taskStats.openRevisions} open rev`
+                : "No open revisions"}
             </span>
           </div>
         </Card>
@@ -696,45 +703,55 @@ export function ProjectDetailClient({
       <Tabs
         value={activeTab}
         onValueChange={setActiveTab}
-        className="space-y-4"
+        className="flex flex-col space-y-4"
       >
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="inline-flex h-10 items-center justify-start rounded-lg bg-muted/70 p-1 text-muted-foreground border border-border/50 shadow-xs">
+        <div className="border-b border-border">
+          <TabsList variant="line" className="h-auto w-fit justify-start gap-2 rounded-none bg-transparent p-0">
             <TabsTrigger
               value="overview"
-              className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:font-semibold"
+              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
             >
-              <Layers className="size-4 text-muted-foreground group-data-[state=active]:text-foreground" />
+              <Layers className="size-4" />
               <span>Overview</span>
             </TabsTrigger>
             <TabsTrigger
               value="tasks"
-              className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:font-semibold"
+              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
             >
-              <CheckCircle2 className="size-4 text-muted-foreground group-data-[state=active]:text-foreground" />
+              <CheckCircle2 className="size-4" />
               <span>Tasks</span>
-              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 font-mono text-[11px] font-semibold text-foreground">
+              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
                 {projectTasks.length}
               </span>
             </TabsTrigger>
             <TabsTrigger
               value="files"
-              className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:font-semibold"
+              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
             >
-              <FileText className="size-4 text-muted-foreground group-data-[state=active]:text-foreground" />
+              <FileText className="size-4" />
               <span>Files</span>
-              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 font-mono text-[11px] font-semibold text-foreground">
+              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
                 {projectScopedFilesCount}
               </span>
             </TabsTrigger>
             <TabsTrigger
               value="activity"
-              className="flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs data-[state=active]:font-semibold"
+              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
             >
-              <MessageSquare className="size-4 text-muted-foreground group-data-[state=active]:text-foreground" />
+              <MessageSquare className="size-4" />
               <span>Activity Feed</span>
-              <span className="rounded-full bg-muted-foreground/15 px-1.5 py-0.2 font-mono text-[11px] font-semibold text-foreground">
+              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
                 {comments.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              value="chat"
+              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
+            >
+              <MessageSquare className="size-4" />
+              <span>Chat</span>
+              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                {projectThread?.messages.length ?? 0}
               </span>
             </TabsTrigger>
           </TabsList>
@@ -1375,6 +1392,120 @@ export function ProjectDetailClient({
             comments={comments}
             files={files}
           />
+        </TabsContent>
+
+        {/* TAB 6: PROJECT CHAT */}
+        <TabsContent value="chat" className="space-y-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3 border-b border-border">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                  <MessageSquare className="size-4 text-primary" />
+                  Project Chat — {project.name}
+                </CardTitle>
+                <CardDescription>
+                  {projectThread
+                    ? `${projectThread.participantIds.length} participants • ${projectThread.messages.length} messages`
+                    : "Start a real-time discussion thread for this project."}
+                </CardDescription>
+              </div>
+              <Button asChild size="sm" variant="outline" className="gap-1.5">
+                <Link href="/chats">
+                  <ExternalLink className="size-3.5" />
+                  Open Full Chats
+                </Link>
+              </Button>
+            </CardHeader>
+            <CardContent className="p-4 space-y-4">
+              {/* Message List */}
+              <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
+                {!projectThread || projectThread.messages.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-10 text-center">
+                    <MessageSquare className="size-8 text-muted-foreground/50 mb-2" />
+                    <p className="text-sm font-medium text-foreground">No chat messages yet</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Send the first message below to start the project conversation.
+                    </p>
+                  </div>
+                ) : (
+                  projectThread.messages.map((msg) => {
+                    const sender = users.find((u) => u.id === msg.senderId)
+                    return (
+                      <div
+                        key={msg.id}
+                        className="flex items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-3"
+                      >
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarFallback
+                            className={cn(
+                              "text-[11px] font-semibold text-white",
+                              sender?.avatarColor ?? "bg-primary"
+                            )}
+                          >
+                            {sender?.avatarInitials ?? msg.senderName.slice(0, 2).toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-foreground">
+                              {msg.senderName}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              {msg.timestamp}
+                            </span>
+                          </div>
+                          {msg.richContent ? (
+                            <RichTextViewer
+                              value={msg.richContent}
+                              className="text-sm text-foreground"
+                            />
+                          ) : (
+                            <p className="whitespace-pre-wrap text-sm text-foreground">
+                              {msg.content}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Composer */}
+              <div className="space-y-2 border-t border-border pt-3">
+                <RichTextEditor
+                  value={chatDraftDoc}
+                  format="json"
+                  variant="full"
+                  placeholder={`Message ${project.name}... (Ctrl+Enter to send)`}
+                  onChange={(out) => setChatDraftDoc(out as Record<string, unknown>)}
+                  onSubmit={handleSendProjectChat}
+                  mentionItems={users.map((u) => ({
+                    id: u.id,
+                    name: u.name,
+                    avatarInitials: u.avatarInitials,
+                    avatarColor: u.avatarColor,
+                  }))}
+                  minHeight="120px"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-muted-foreground">
+                    Ctrl+Enter / Cmd+Enter to send
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleSendProjectChat}
+                    disabled={!jsonDocToPlainText(chatDraftDoc).trim()}
+                    className="gap-1.5"
+                  >
+                    <Send className="size-3.5" />
+                    Send Message
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
 

@@ -290,6 +290,15 @@ export function loadStoredData(): StoreData {
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
       leads: migratedLeads,
       signups: migratedSignups,
+      briefs: (() => {
+        const seedBriefs = getDemoDataset().briefs
+        if (!Array.isArray(parsed.briefs) || parsed.briefs.length === 0) {
+          return seedBriefs
+        }
+        const existingIds = new Set(parsed.briefs.map((b) => b.id))
+        const missingSeeds = seedBriefs.filter((b) => !existingIds.has(b.id))
+        return missingSeeds.length > 0 ? [...missingSeeds, ...parsed.briefs] : parsed.briefs
+      })(),
       invoices: migratedInvoices,
       transactions: migratedTransactions,
       marketingSpendings: Array.isArray(parsed.marketingSpendings) ? parsed.marketingSpendings : base.marketingSpendings,
@@ -322,7 +331,9 @@ export function loadStoredData(): StoreData {
       leaveRequests: Array.isArray(parsed.leaveRequests) ? parsed.leaveRequests : base.leaveRequests,
       leaveTypes: Array.isArray(parsed.leaveTypes) ? parsed.leaveTypes : base.leaveTypes,
       leaveBalances: Array.isArray(parsed.leaveBalances) ? parsed.leaveBalances : base.leaveBalances,
+      leavePolicies: Array.isArray(parsed.leavePolicies) && parsed.leavePolicies.length > 0 ? parsed.leavePolicies : getDemoDataset().leavePolicies,
       shiftSchedules: Array.isArray(parsed.shiftSchedules) ? parsed.shiftSchedules : base.shiftSchedules,
+      specialWorkDays: Array.isArray(parsed.specialWorkDays) && parsed.specialWorkDays.length > 0 ? parsed.specialWorkDays : getDemoDataset().specialWorkDays,
       holidays: Array.isArray(parsed.holidays) ? parsed.holidays : base.holidays,
       exportLogs: Array.isArray(parsed.exportLogs) ? parsed.exportLogs : base.exportLogs,
     }

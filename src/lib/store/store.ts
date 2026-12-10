@@ -28,6 +28,7 @@ import { migrateTask } from "./storage"
 import type {
   ActivityComment,
   AppNotification,
+  BriefRecord,
   AttachmentFile,
   AttendanceRecord,
   Brand,
@@ -43,8 +44,10 @@ import type {
   Invoice,
   Lead,
   LeaveBalance,
+  LeavePolicy,
   LeaveRequest,
   LeaveType,
+  SpecialWorkDay,
   MarketingSpend,
   Project,
   ProjectFile,
@@ -366,6 +369,35 @@ export class StoreManager {
       leads: s.leads.filter((l) => l.id !== id),
     }))
     return { allowed: true }
+  }
+
+  // --- Brief Actions ---
+  public createBrief(
+    brief: Omit<BriefRecord, "id" | "code" | "createdAt"> & {
+      id?: string
+      code?: string
+      createdAt?: string
+    }
+  ): BriefRecord {
+    const num = 100 + this.data.briefs.length + 1
+    const newBrief: BriefRecord = {
+      ...brief,
+      id: brief.id || `brf-${crypto.randomUUID().slice(0, 8)}`,
+      code: brief.code || `BRF-${num}`,
+      createdAt: brief.createdAt || new Date().toISOString().slice(0, 10),
+    }
+    this.setAndPersist((s) => ({
+      ...s,
+      briefs: [newBrief, ...s.briefs],
+    }))
+    return newBrief
+  }
+
+  public deleteBrief(id: string): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      briefs: s.briefs.filter((b) => b.id !== id),
+    }))
   }
 
   // --- SignUp Actions ---
@@ -2050,6 +2082,70 @@ export class StoreManager {
     }))
   }
 
+  // --- Leave Policies & Special Work Days ---
+  public createLeavePolicy(
+    lp: Omit<LeavePolicy, "id"> & { id?: string }
+  ): LeavePolicy {
+    const newPolicy: LeavePolicy = {
+      ...lp,
+      id: lp.id || `lp-${crypto.randomUUID().slice(0, 8)}`,
+    }
+    this.setAndPersist((s) => ({
+      ...s,
+      leavePolicies: [newPolicy, ...s.leavePolicies],
+    }))
+    return newPolicy
+  }
+
+  public updateLeavePolicy(id: string, updates: Partial<LeavePolicy>): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      leavePolicies: s.leavePolicies.map((p) =>
+        p.id === id ? { ...p, ...updates } : p
+      ),
+    }))
+  }
+
+  public deleteLeavePolicy(id: string): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      leavePolicies: s.leavePolicies.filter((p) => p.id !== id),
+    }))
+  }
+
+  public createSpecialWorkDay(
+    swd: Omit<SpecialWorkDay, "id"> & { id?: string }
+  ): SpecialWorkDay {
+    const newDay: SpecialWorkDay = {
+      ...swd,
+      id: swd.id || `swd-${crypto.randomUUID().slice(0, 8)}`,
+    }
+    this.setAndPersist((s) => ({
+      ...s,
+      specialWorkDays: [newDay, ...s.specialWorkDays],
+    }))
+    return newDay
+  }
+
+  public updateSpecialWorkDay(
+    id: string,
+    updates: Partial<SpecialWorkDay>
+  ): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      specialWorkDays: s.specialWorkDays.map((d) =>
+        d.id === id ? { ...d, ...updates } : d
+      ),
+    }))
+  }
+
+  public deleteSpecialWorkDay(id: string): void {
+    this.setAndPersist((s) => ({
+      ...s,
+      specialWorkDays: s.specialWorkDays.filter((d) => d.id !== id),
+    }))
+  }
+
   // --- Shifts & Holidays ---
   public createShiftSchedule(s: Omit<ShiftSchedule, "id"> & { id?: string }): ShiftSchedule {
     const newShift: ShiftSchedule = {
@@ -2433,6 +2529,7 @@ export class StoreManager {
         users: Array.isArray(data.users) && data.users.length > 0 ? data.users : base.users,
         leads: Array.isArray(data.leads) ? data.leads : base.leads,
         signups: Array.isArray(data.signups) ? data.signups : base.signups,
+        briefs: Array.isArray(data.briefs) ? data.briefs : base.briefs,
         invoices: Array.isArray(data.invoices) ? data.invoices : base.invoices,
         transactions: Array.isArray(data.transactions) ? data.transactions : base.transactions,
         marketingSpendings: Array.isArray(data.marketingSpendings)
@@ -2467,7 +2564,9 @@ export class StoreManager {
         leaveRequests: Array.isArray(data.leaveRequests) ? data.leaveRequests : base.leaveRequests,
         leaveTypes: Array.isArray(data.leaveTypes) ? data.leaveTypes : base.leaveTypes,
         leaveBalances: Array.isArray(data.leaveBalances) ? data.leaveBalances : base.leaveBalances,
+        leavePolicies: Array.isArray(data.leavePolicies) ? data.leavePolicies : base.leavePolicies,
         shiftSchedules: Array.isArray(data.shiftSchedules) ? data.shiftSchedules : base.shiftSchedules,
+        specialWorkDays: Array.isArray(data.specialWorkDays) ? data.specialWorkDays : base.specialWorkDays,
         holidays: Array.isArray(data.holidays) ? data.holidays : base.holidays,
         exportLogs: Array.isArray(data.exportLogs) ? data.exportLogs : base.exportLogs,
       }

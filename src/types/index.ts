@@ -690,3 +690,51 @@ export interface QAActivityLog {
   comment?: string
   timestamp: string
 }
+
+export type BriefType =
+  | "website"
+  | "logo"
+  | "animation"
+  | "content"
+  | "smm"
+  | "seo"
+
+export interface BriefRecord {
+  id: string
+  code: string
+  type: BriefType
+  brandId: string
+  brandName: string
+  clientType: "direct" | "reseller"
+  partyName?: string
+  clientName: string
+  companyName: string
+  email: string
+  phone?: string
+  payload: Record<string, string | string[]>
+  createdAt: string
+}
+
+export interface SpecialWorkDay {
+  id: string
+  reason: string
+  workDate: string
+  startTime: string
+  endTime: string
+  department: string
+  assignedUserIds: string[]
+  isMandatory: boolean
+  createdByName: string
+  notes?: string
+}
+
+export interface LeavePolicy {
+  id: string
+  name: string
+  leaveType: string
+  totalLeaves: number
+  accrualType: "Yearly" | "Monthly" | "Upfront" | "On Joining"
+  carryForwardLimit: number
+  requiresApproval: boolean
+  description?: string
+}

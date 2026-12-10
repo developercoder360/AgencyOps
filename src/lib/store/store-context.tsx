@@ -21,6 +21,7 @@ import type {
   AttachmentFile,
   AttendanceRecord,
   Brand,
+  BriefRecord,
   ChatMessage,
   ChatThread,
   City,
@@ -33,8 +34,10 @@ import type {
   Invoice,
   Lead,
   LeaveBalance,
+  LeavePolicy,
   LeaveRequest,
   LeaveType,
+  SpecialWorkDay,
   MarketingSpend,
   Project,
   ProjectFile,
@@ -72,6 +75,7 @@ export interface StoreContextValue {
   leads: Lead[]
   signups: SignUp[]
   signUps: SignUp[]
+  briefs: BriefRecord[]
   invoices: Invoice[]
   transactions: Transaction[]
   marketingSpendings: MarketingSpend[]
@@ -90,7 +94,9 @@ export interface StoreContextValue {
   leaveRequests: LeaveRequest[]
   leaveTypes: LeaveType[]
   leaveBalances: LeaveBalance[]
+  leavePolicies: LeavePolicy[]
   shiftSchedules: ShiftSchedule[]
+  specialWorkDays: SpecialWorkDay[]
   holidays: Holiday[]
   exportLogs: ExportLog[]
 
@@ -163,6 +169,14 @@ export interface StoreContextValue {
   deleteLead: (id: string) => DeletionCheckResult
 
   createSignUp: (signup: Omit<SignUp, "id" | "createdAt"> & { id?: string; createdAt?: string }) => SignUp
+  createBrief: (
+    brief: Omit<BriefRecord, "id" | "code" | "createdAt"> & {
+      id?: string
+      code?: string
+      createdAt?: string
+    }
+  ) => BriefRecord
+  deleteBrief: (id: string) => void
   updateSignUp: (id: string, updates: Partial<SignUp>) => void
   deleteSignUp: (id: string) => DeletionCheckResult
   convertSignUpToLead: (
@@ -403,6 +417,14 @@ export interface StoreContextValue {
   updateLeaveBalance: (id: string, updates: Partial<LeaveBalance>) => void
   deleteLeaveBalance: (id: string) => void
 
+  createLeavePolicy: (lp: Omit<LeavePolicy, "id"> & { id?: string }) => LeavePolicy
+  updateLeavePolicy: (id: string, updates: Partial<LeavePolicy>) => void
+  deleteLeavePolicy: (id: string) => void
+
+  createSpecialWorkDay: (swd: Omit<SpecialWorkDay, "id"> & { id?: string }) => SpecialWorkDay
+  updateSpecialWorkDay: (id: string, updates: Partial<SpecialWorkDay>) => void
+  deleteSpecialWorkDay: (id: string) => void
+
   createShiftSchedule: (s: Omit<ShiftSchedule, "id"> & { id?: string }) => ShiftSchedule
   updateShiftSchedule: (id: string, updates: Partial<ShiftSchedule>) => void
   deleteShiftSchedule: (id: string) => DeletionCheckResult
@@ -499,6 +521,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       leads: store.leads,
       signups: store.signups,
       signUps: store.signups,
+      briefs: store.briefs,
       invoices: store.invoices,
       transactions: store.transactions,
       marketingSpendings: store.marketingSpendings,
@@ -517,7 +540,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       leaveRequests: store.leaveRequests,
       leaveTypes: store.leaveTypes,
       leaveBalances: store.leaveBalances,
+      leavePolicies: store.leavePolicies,
       shiftSchedules: store.shiftSchedules,
+      specialWorkDays: store.specialWorkDays,
       holidays: store.holidays,
       exportLogs: store.exportLogs,
 
@@ -563,6 +588,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteLead: storeManager.deleteLead.bind(storeManager),
 
       createSignUp: storeManager.createSignUp.bind(storeManager),
+      createBrief: storeManager.createBrief.bind(storeManager),
+      deleteBrief: storeManager.deleteBrief.bind(storeManager),
       updateSignUp: storeManager.updateSignUp.bind(storeManager),
       deleteSignUp: storeManager.deleteSignUp.bind(storeManager),
       convertSignUpToLead: storeManager.convertSignUpToLead.bind(storeManager),
@@ -638,6 +665,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createLeaveBalance: storeManager.createLeaveBalance.bind(storeManager),
       updateLeaveBalance: storeManager.updateLeaveBalance.bind(storeManager),
       deleteLeaveBalance: storeManager.deleteLeaveBalance.bind(storeManager),
+
+      createLeavePolicy: storeManager.createLeavePolicy.bind(storeManager),
+      updateLeavePolicy: storeManager.updateLeavePolicy.bind(storeManager),
+      deleteLeavePolicy: storeManager.deleteLeavePolicy.bind(storeManager),
+
+      createSpecialWorkDay: storeManager.createSpecialWorkDay.bind(storeManager),
+      updateSpecialWorkDay: storeManager.updateSpecialWorkDay.bind(storeManager),
+      deleteSpecialWorkDay: storeManager.deleteSpecialWorkDay.bind(storeManager),
 
       createShiftSchedule: storeManager.createShiftSchedule.bind(storeManager),
       updateShiftSchedule: storeManager.updateShiftSchedule.bind(storeManager),

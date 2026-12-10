@@ -300,6 +300,7 @@ export function getModuleForPathname(
   if (pathname.startsWith("/brands")) return "brands"
   if (pathname.startsWith("/leads")) return "leads"
   if (pathname.startsWith("/sign-ups")) return "signups"
+  if (pathname.startsWith("/briefs")) return "leads"
   if (pathname.startsWith("/invoices")) return "invoices"
   if (pathname.startsWith("/transactions")) return "transactions"
   if (pathname.startsWith("/projects")) return "projects"
@@ -362,6 +363,12 @@ export const SIDEBAR_GROUPS: NavGroupConfig[] = [
         href: "/sign-ups",
         module: "signups",
         iconName: "ClipboardList",
+      },
+      {
+        label: "Briefs",
+        href: "/briefs",
+        module: "leads",
+        iconName: "FileText",
       },
     ],
   },
@@ -430,6 +437,18 @@ export const SIDEBAR_GROUPS: NavGroupConfig[] = [
         iconName: "CalendarRange",
       },
       {
+        label: "Attendance Import",
+        href: "/hrm/attendance-import",
+        module: "hrm",
+        iconName: "FileText",
+      },
+      {
+        label: "Leave Allowance",
+        href: "/hrm/leave-allowance",
+        module: "hrm",
+        iconName: "Scale",
+      },
+      {
         label: "Leave Balances",
         href: "/hrm/leave-balances",
         module: "hrm",
@@ -448,10 +467,22 @@ export const SIDEBAR_GROUPS: NavGroupConfig[] = [
         iconName: "Tags",
       },
       {
+        label: "Leave Policy",
+        href: "/hrm/leave-policy",
+        module: "hrm",
+        iconName: "FileText",
+      },
+      {
         label: "Shift Scheduling",
         href: "/hrm/shift-scheduling",
         module: "hrm",
         iconName: "Timer",
+      },
+      {
+        label: "Special Work Day",
+        href: "/hrm/special-work-day",
+        module: "hrm",
+        iconName: "CalendarRange",
       },
       {
         label: "Holidays",
