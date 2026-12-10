@@ -23,6 +23,12 @@ export type TaskStatus =
   | "Re-Draw"
   | "Complete"
 
+export type TaskQaStatus =
+  | "Not Reviewed"
+  | "Under QA Review"
+  | "QA Pass"
+  | "QA Failed"
+
 export type TaskPriority = "Regular" | "High" | "Urgent"
 
 export type PaymentStatus =
@@ -420,18 +426,30 @@ export type RevisionStatus =
 
 export type RevisionType = "revision" | "redraw"
 export type RevisionPriority = "regular" | "high" | "urgent"
+export type RevisionCategory =
+  | "Design"
+  | "Content"
+  | "Branding"
+  | "Bug"
+  | "Client Feedback"
+  | "Technical"
+  | "Other"
 
 export interface TaskRevision {
   id: string
   type: RevisionType
   number: number
   title: string
+  category?: RevisionCategory
   details: Record<string, unknown>
   assigneeIds: string[]
   priority: RevisionPriority
   flaggedUserIds: string[]
   dueDate?: string
   status: RevisionStatus
+  resolved?: boolean
+  resolvedByName?: string
+  resolvedAt?: string
   files: TaskFile[]
   createdAt: string
   updatedAt: string
@@ -485,6 +503,7 @@ export interface Task {
   brandId: string
   brandName: string
   status: TaskStatus
+  qaStatus?: TaskQaStatus
   priority: TaskPriority
   assigneeIds: string[]
   memberIds?: string[]

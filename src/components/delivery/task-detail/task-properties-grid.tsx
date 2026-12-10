@@ -281,7 +281,7 @@ export function TaskPropertiesGrid({
       className="grid grid-cols-1 md:grid-cols-2 gap-x-10 lg:gap-x-14 gap-y-2.5 py-1 text-xs"
     >
       {/* ================= LEFT COLUMN ================= */}
-      <div className="space-y-2.5">
+      <div className="min-w-0 space-y-2.5">
         {/* 1. Status */}
         <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
           <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
@@ -387,7 +387,7 @@ export function TaskPropertiesGrid({
           </TooltipProvider>
 
           <div className="min-w-0 flex-1">
-            <div className="inline-flex items-center gap-1.5 text-xs text-foreground/90 font-normal whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-foreground/90 font-normal">
               {/* Start Date (Read-only) */}
               <TooltipProvider delayDuration={150}>
                 <Tooltip>
@@ -768,7 +768,7 @@ export function TaskPropertiesGrid({
       </div>
 
       {/* ================= RIGHT COLUMN ================= */}
-      <div className="space-y-2.5">
+      <div className="min-w-0 space-y-2.5">
         {/* 1. Assignees */}
         <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
           <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">

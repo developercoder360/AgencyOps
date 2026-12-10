@@ -4,7 +4,6 @@ import * as React from "react"
 import { toast } from "sonner"
 import {
   AlertTriangle,
-  CheckCircle2,
   ClipboardList,
   Flag,
   FolderInput,
@@ -53,6 +52,7 @@ import { TaskPropertiesGrid } from "./task-properties-grid"
 import { TaskRevisions } from "./task-revisions"
 import { TaskWorkflowBar } from "./task-workflow-bar"
 import {
+  getEffectiveQaStatus,
   getTodayIsoFromNow,
   useClientNow,
 } from "./types"
@@ -511,22 +511,23 @@ export function TaskDetailPanel({
     toast.success(`${task.code} resumed in Progress`)
   }
 
-  function handleSendToQa() {
+  function handleUnderQaReview() {
     if (!task) return
+    const prevQaStatus = getEffectiveQaStatus(task)
     updateTask(
       task.id,
-      { status: "QA Review", onHoldReason: undefined },
+      { qaStatus: "Under QA Review" },
       {
         type: "system",
         actorId,
         actorName,
-        action: "sent task to QA Review",
-        field: "Status",
-        fromValue: task.status,
-        toValue: "QA Review",
+        action: "marked task Under QA Review",
+        field: "QA Status",
+        fromValue: prevQaStatus,
+        toValue: "Under QA Review",
       }
     )
-    toast.success(`${task.code} sent to QA Review`)
+    toast.success(`${task.code} is now Under QA Review`)
   }
 
   function handleQaPass() {
@@ -537,27 +538,22 @@ export function TaskDetailPanel({
       evidenceNames: task.evidenceFiles.map((f) => f.name),
       redFlagUserIds: [],
     })
-    toast.success(`${task.code} passed QA and moved to Complete`)
+    toast.success(`${task.code} marked as QA Pass`)
   }
 
   function handleSubmitQaFail(payload: {
-    category: string
-    reason: string
-    evidenceName: string
+    description: string
     redFlagUserIds: string[]
   }) {
     if (!task) return
     recordQAReview(task.id, {
       outcome: "Fail",
       reviewerName: actorName,
-      category: payload.category,
-      reason: payload.reason,
-      evidenceNames: [payload.evidenceName],
+      reason: payload.description,
+      evidenceNames: [],
       redFlagUserIds: payload.redFlagUserIds,
     })
-    toast.error(
-      `${task.code} failed QA (${payload.category}) → moved to Re-Draw`
-    )
+    toast.error(`${task.code} marked as QA Failed`)
   }
 
   const totalActivityCount = task
@@ -727,6 +723,69 @@ export function TaskDetailPanel({
                   )}
                 >
                   <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+                    {/* QA Failed Alert Box (Description + Red-Flagged Users combined) */}
+                    {getEffectiveQaStatus(task) === "QA Failed"
+                      ? (() => {
+                          const latestQaFail = task.qaHistory?.find(
+                            (q) => q.outcome === "Fail"
+                          )
+                          const flaggedIds =
+                            latestQaFail?.redFlagUserIds?.length
+                              ? latestQaFail.redFlagUserIds
+                              : task.redFlaggedUserIds
+                          if (!latestQaFail && flaggedIds.length === 0) {
+                            return null
+                          }
+                          return (
+                            <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
+                              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                              <div className="min-w-0 flex-1 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold">
+                                    QA Failed
+                                    {latestQaFail?.reviewerName
+                                      ? ` · Reviewed by ${latestQaFail.reviewerName}`
+                                      : ""}
+                                  </span>
+                                  {latestQaFail?.timestamp ? (
+                                    <span className="font-mono text-[11px] opacity-80">
+                                      {latestQaFail.timestamp}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {latestQaFail?.reason ? (
+                                  <p className="leading-relaxed">
+                                    {latestQaFail.reason}
+                                  </p>
+                                ) : null}
+                                {flaggedIds.length > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <Flag className="size-3 shrink-0" />
+                                    <span className="font-semibold">
+                                      Red-Flagged:
+                                    </span>
+                                    {flaggedIds.map((uid) => {
+                                      const u = users.find(
+                                        (user) => user.id === uid
+                                      )
+                                      return (
+                                        <Badge
+                                          key={uid}
+                                          variant="destructive"
+                                          className="h-5 px-1.5 text-[10px]"
+                                        >
+                                          {u?.name ?? uid}
+                                        </Badge>
+                                      )
+                                    })}
+                                  </div>
+                                ) : null}
+                              </div>
+                            </div>
+                          )
+                        })()
+                      : null}
+
                     {/* On Hold Banner */}
                     {task.status === "On Hold" && task.onHoldReason ? (
                       <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
@@ -736,28 +795,6 @@ export function TaskDetailPanel({
                           <p className="mt-0.5 leading-relaxed">
                             {task.onHoldReason}
                           </p>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {/* Red-Flagged Assignees Callout */}
-                    {task.redFlaggedUserIds.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200">
-                        <Flag className="size-3.5 shrink-0" />
-                        <span className="font-semibold">QA Red-Flagged:</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {task.redFlaggedUserIds.map((uid) => {
-                            const u = users.find((user) => user.id === uid)
-                            return (
-                              <Badge
-                                key={uid}
-                                variant="destructive"
-                                className="h-5 px-1.5 text-[10px]"
-                              >
-                                {u?.name ?? uid}
-                              </Badge>
-                            )
-                          })}
                         </div>
                       </div>
                     ) : null}
@@ -838,6 +875,7 @@ export function TaskDetailPanel({
                       taskAssigneeIds={task.assigneeIds}
                       currentUserRole="Super Admin"
                       currentUserId="usr-admin"
+                      currentUserName={actorName}
                       permissions={permissions}
                       todayIso={todayIso}
                       defaultDueDate={task.dueDate}
@@ -915,55 +953,6 @@ export function TaskDetailPanel({
                         toast.success("Attachment removed")
                       }}
                     />
-
-                    {/* QA Review History */}
-                    {task.qaHistory.length > 0 ? (
-                      <section
-                        aria-label="QA review history"
-                        className="space-y-2.5"
-                      >
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          QA Review History ({task.qaHistory.length})
-                        </h3>
-                        <div className="space-y-2">
-                          {task.qaHistory.map((qa) => (
-                            <div
-                              key={qa.id}
-                              className={cn(
-                                "rounded-lg border p-3 text-xs",
-                                qa.outcome === "Pass"
-                                  ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-                                  : "border-rose-200 bg-rose-50/50 dark:border-rose-500/30 dark:bg-rose-500/10"
-                              )}
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
-                                <span className="flex items-center gap-1.5">
-                                  {qa.outcome === "Pass" ? (
-                                    <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                                  ) : (
-                                    <AlertTriangle className="size-3.5 text-rose-600 dark:text-rose-400" />
-                                  )}
-                                  QA {qa.outcome} by {qa.reviewerName}
-                                </span>
-                                <span className="font-mono text-[11px] text-muted-foreground">
-                                  {qa.timestamp}
-                                </span>
-                              </div>
-                              {qa.category ? (
-                                <div className="mt-1 font-medium text-foreground">
-                                  Category: {qa.category}
-                                </div>
-                              ) : null}
-                              {qa.reason ? (
-                                <p className="mt-1 leading-relaxed text-muted-foreground">
-                                  {qa.reason}
-                                </p>
-                              ) : null}
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    ) : null}
                   </div>
 
                   {/* Sticky Workflow Actions Bar */}
@@ -975,7 +964,7 @@ export function TaskDetailPanel({
                     onHoldDialogOpenChange={setHoldDialogOpen}
                     onSubmitOnHold={handleSubmitOnHold}
                     onResumeFromHold={handleResumeFromHold}
-                    onSendToQa={handleSendToQa}
+                    onUnderQaReview={handleUnderQaReview}
                     onQaPass={handleQaPass}
                     onSubmitQaFail={handleSubmitQaFail}
                   />

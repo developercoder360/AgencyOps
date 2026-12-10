@@ -36,6 +36,7 @@ import type {
   ProjectFile,
   QAReviewEvent,
   RevisionPriority,
+  RevisionCategory,
   RevisionStatus,
   RevisionType,
   ShiftSchedule,
@@ -235,6 +236,7 @@ export interface StoreContextValue {
     revisionData: {
       type?: RevisionType
       title: string
+      category?: RevisionCategory
       details?: Record<string, unknown>
       assigneeIds?: string[]
       priority?: RevisionPriority

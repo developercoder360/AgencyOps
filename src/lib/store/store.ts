@@ -46,6 +46,7 @@ import type {
   ProjectFile,
   QAReviewEvent,
   RevisionPriority,
+  RevisionCategory,
   RevisionStatus,
   RevisionType,
   ShiftSchedule,
@@ -864,6 +865,7 @@ export class StoreManager {
     revisionData: {
       type?: RevisionType
       title: string
+      category?: RevisionCategory
       details?: Record<string, unknown>
       assigneeIds?: string[]
       priority?: RevisionPriority
@@ -913,6 +915,7 @@ export class StoreManager {
             type: revType,
             number: nextNum,
             title: revisionData.title.trim(),
+            category: revisionData.category,
             details: revisionData.details || { type: "doc", content: [{ type: "paragraph" }] },
             assigneeIds: revisionData.assigneeIds || [],
             priority: revisionData.priority || "regular",
@@ -1513,7 +1516,18 @@ export class StoreManager {
       ...s,
       tasks: s.tasks.map((t) => {
         if (t.id !== taskId) return t
-        const nextStatus = review.outcome === "Pass" ? "Complete" : "Re-Draw"
+        const nextQaStatus = review.outcome === "Pass" ? "QA Pass" : "QA Failed"
+        const prevQaStatus =
+          t.qaStatus ??
+          (t.status === "QA Review"
+            ? "Under QA Review"
+            : t.qaHistory?.[0]?.outcome === "Pass"
+              ? "QA Pass"
+              : t.qaHistory?.[0]?.outcome === "Fail"
+                ? "QA Failed"
+                : t.status === "Complete"
+                  ? "QA Pass"
+                  : "Not Reviewed")
         const newEvidence: AttachmentFile[] =
           review.outcome === "Fail" && review.evidenceNames?.length
             ? review.evidenceNames
@@ -1540,10 +1554,10 @@ export class StoreManager {
           action:
             review.outcome === "Pass"
               ? "passed QA review"
-              : `failed QA review (${review.category || "Quality"})`,
-          field: "Status",
-          fromValue: t.status,
-          toValue: nextStatus,
+              : "failed QA review",
+          field: "QA Status",
+          fromValue: prevQaStatus,
+          toValue: nextQaStatus,
           detail: [
             review.reason,
             redFlagNames.length > 0 ? `Red-flagged: ${redFlagNames.join(", ")}` : "",
@@ -1555,7 +1569,7 @@ export class StoreManager {
 
         return {
           ...t,
-          status: nextStatus,
+          qaStatus: nextQaStatus,
           qaHistory: [event, ...t.qaHistory],
           evidenceFiles: [...t.evidenceFiles, ...newEvidence],
           redFlaggedUserIds:

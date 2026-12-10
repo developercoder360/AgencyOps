@@ -8,6 +8,7 @@ export {
   TASK_PRIORITIES,
   TASK_STATUSES,
   formatSingleDate,
+  getEffectiveQaStatus,
   getEntityInitials,
   getTodayIsoFromNow,
   useClientNow,

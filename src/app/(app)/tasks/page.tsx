@@ -18,10 +18,12 @@ import {
   MessageSquare,
   Paperclip,
   Plus,
-  PlusCircle,
   RotateCcw,
+  Search,
+  SlidersHorizontal,
   Table2,
   Trash2,
+  X,
 } from "lucide-react"
 import {
   DataTable,
@@ -29,6 +31,7 @@ import {
   type FacetedFilterConfig,
 } from "@/components/data-table"
 import {
+  getEffectiveQaStatus,
   getEntityInitials,
   getTodayIsoFromNow,
   PRIORITY_META,
@@ -73,28 +76,26 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { ALL_TASK_PERMISSIONS } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
-import type { Task, TaskStatus } from "@/types"
+import type { Task, TaskPriority, TaskQaStatus, TaskStatus } from "@/types"
 import { cn } from "cn"
 
 type TasksViewMode = "board" | "list" | "table"
-
-type TaskQaStatus = "Passed" | "Failed" | "In Review" | "Not Reviewed"
 
 const QA_STATUS_META: Record<
   TaskQaStatus,
   { classes: string; dotClass: string }
 > = {
-  Passed: {
+  "QA Pass": {
     classes:
       "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
     dotClass: "bg-emerald-500",
   },
-  Failed: {
+  "QA Failed": {
     classes:
       "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
     dotClass: "bg-rose-500",
   },
-  "In Review": {
+  "Under QA Review": {
     classes:
       "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
     dotClass: "bg-violet-500",
@@ -104,15 +105,6 @@ const QA_STATUS_META: Record<
       "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-400 dark:border-slate-500/30",
     dotClass: "bg-slate-400",
   },
-}
-
-function getTaskQaStatus(task: Task): TaskQaStatus {
-  if (task.status === "QA Review") return "In Review"
-  const latestQa = task.qaHistory?.[0]
-  if (latestQa?.outcome === "Pass") return "Passed"
-  if (latestQa?.outcome === "Fail") return "Failed"
-  if (task.status === "Complete") return "Passed"
-  return "Not Reviewed"
 }
 
 const MONTH_NAMES = [
@@ -250,15 +242,106 @@ function TasksPageContent() {
   }, [])
 
   const [brandFilter, setBrandFilter] = React.useState("all")
+  const [tableQaStatuses, setTableQaStatuses] = React.useState<TaskQaStatus[]>([])
+  const [tablePriorities, setTablePriorities] = React.useState<TaskPriority[]>([])
   const [tableBrandIds, setTableBrandIds] = React.useState<string[]>([])
+  const [tableUserIds, setTableUserIds] = React.useState<string[]>([])
+  const [tableProjectIds, setTableProjectIds] = React.useState<string[]>([])
   const [hasRevisionOnly, setHasRevisionOnly] = React.useState(false)
   const [noTeamMembersOnly, setNoTeamMembersOnly] = React.useState(false)
+  const [userFilterQuery, setUserFilterQuery] = React.useState("")
+  const [projectFilterQuery, setProjectFilterQuery] = React.useState("")
+  const [brandFilterQuery, setBrandFilterQuery] = React.useState("")
   const [createOpen, setCreateOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState<Task | null>(null)
 
+  const activeExtraFilterCount =
+    tableQaStatuses.length +
+    tablePriorities.length +
+    tableBrandIds.length +
+    tableUserIds.length +
+    tableProjectIds.length +
+    (hasRevisionOnly ? 1 : 0) +
+    (noTeamMembersOnly ? 1 : 0)
+
+  const resetExtraTableFilters = React.useCallback(() => {
+    setTableQaStatuses([])
+    setTablePriorities([])
+    setTableBrandIds([])
+    setTableUserIds([])
+    setTableProjectIds([])
+    setHasRevisionOnly(false)
+    setNoTeamMembersOnly(false)
+    setUserFilterQuery("")
+    setProjectFilterQuery("")
+    setBrandFilterQuery("")
+  }, [])
+
+  const matchedFilterUsers = React.useMemo(() => {
+    const q = userFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return users
+      .filter(
+        (u) =>
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.role.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [users, userFilterQuery])
+
+  const matchedFilterProjects = React.useMemo(() => {
+    const q = projectFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return projects
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.brandName.toLowerCase().includes(q) ||
+          p.code.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [projects, projectFilterQuery])
+
+  const matchedFilterBrands = React.useMemo(() => {
+    const q = brandFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return brands
+      .filter(
+        (b) =>
+          b.name.toLowerCase().includes(q) ||
+          b.logoText.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [brands, brandFilterQuery])
+
   const tableTasks = React.useMemo(() => {
     return tasks.filter((t) => {
+      if (
+        tableQaStatuses.length > 0 &&
+        !tableQaStatuses.includes(getEffectiveQaStatus(t))
+      ) {
+        return false
+      }
+      if (tablePriorities.length > 0 && !tablePriorities.includes(t.priority)) {
+        return false
+      }
       if (tableBrandIds.length > 0 && !tableBrandIds.includes(t.brandId)) {
+        return false
+      }
+      if (tableUserIds.length > 0) {
+        const memberIdSet = new Set([
+          ...t.assigneeIds,
+          ...(t.memberIds ?? []),
+        ])
+        if (!tableUserIds.some((id) => memberIdSet.has(id))) {
+          return false
+        }
+      }
+      if (
+        tableProjectIds.length > 0 &&
+        !tableProjectIds.includes(t.projectId)
+      ) {
         return false
       }
       if (hasRevisionOnly && (t.revisions?.length ?? 0) === 0) {
@@ -273,7 +356,16 @@ function TasksPageContent() {
       }
       return true
     })
-  }, [tasks, tableBrandIds, hasRevisionOnly, noTeamMembersOnly])
+  }, [
+    tasks,
+    tableQaStatuses,
+    tablePriorities,
+    tableBrandIds,
+    tableUserIds,
+    tableProjectIds,
+    hasRevisionOnly,
+    noTeamMembersOnly,
+  ])
 
   const nowMs = useClientNow()
   const todayIso = getTodayIsoFromNow(nowMs)
@@ -516,12 +608,12 @@ function TasksPageContent() {
       },
       {
         id: "qaStatus",
-        accessorFn: (row) => getTaskQaStatus(row),
+        accessorFn: (row) => getEffectiveQaStatus(row),
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="QA Status" />
         ),
         cell: ({ row }) => {
-          const qaStatus = getTaskQaStatus(row.original)
+          const qaStatus = getEffectiveQaStatus(row.original)
           const meta = QA_STATUS_META[qaStatus]
           return (
             <span
@@ -738,71 +830,8 @@ function TasksPageContent() {
         title: "Status",
         options: TASK_STATUSES.map((s) => ({ label: s, value: s })),
       },
-      {
-        columnId: "qaStatus",
-        title: "QA Status",
-        options: [
-          { label: "Passed", value: "Passed" },
-          { label: "Failed", value: "Failed" },
-          { label: "In Review", value: "In Review" },
-          { label: "Not Reviewed", value: "Not Reviewed" },
-        ],
-      },
-      {
-        columnId: "priority",
-        title: "Priority",
-        options: TASK_PRIORITIES.map((p) => ({ label: p, value: p })),
-      },
-      {
-        columnId: "members",
-        title: "User",
-        options: [],
-        requireSearch: true,
-        searchPlaceholder: "Search users by name or email...",
-        onSearch: async (query) => {
-          const q = query.trim().toLowerCase()
-          if (!q) return []
-          await new Promise((resolve) => setTimeout(resolve, 150))
-          return users
-            .filter(
-              (u) =>
-                u.name.toLowerCase().includes(q) ||
-                u.email.toLowerCase().includes(q) ||
-                u.role.toLowerCase().includes(q)
-            )
-            .map((u) => ({
-              label: u.name,
-              value: u.id,
-              sublabel: u.role,
-            }))
-        },
-      },
-      {
-        columnId: "projectName",
-        title: "Project",
-        options: [],
-        requireSearch: true,
-        searchPlaceholder: "Search projects by name or brand...",
-        onSearch: async (query) => {
-          const q = query.trim().toLowerCase()
-          if (!q) return []
-          await new Promise((resolve) => setTimeout(resolve, 150))
-          return projects
-            .filter(
-              (p) =>
-                p.name.toLowerCase().includes(q) ||
-                p.brandName.toLowerCase().includes(q) ||
-                p.code.toLowerCase().includes(q)
-            )
-            .map((p) => ({
-              label: p.name,
-              value: p.name,
-              sublabel: p.brandName,
-            }))
-        },
-      },
     ],
-    [users, projects]
+    []
   )
 
   return (
@@ -1066,142 +1095,434 @@ function TasksPageContent() {
           dateField="dueDate"
           dateRangeLabel="Deadline range"
           filterExtra={
-            <>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={cn(
-                      "h-8 border-dashed gap-1.5",
-                      tableBrandIds.length > 0 &&
-                        "border-solid border-primary/50"
-                    )}
-                  >
-                    <PlusCircle className="size-3.5" />
-                    <span>Brand</span>
-                    {tableBrandIds.length > 0 ? (
-                      <>
-                        <span className="mx-0.5 h-3.5 w-px bg-border" />
-                        <Badge
-                          variant="secondary"
-                          className="rounded-sm px-1.5 font-normal"
-                        >
-                          {tableBrandIds.length}
-                        </Badge>
-                      </>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={cn(
+                    "h-8 gap-1.5 border-dashed",
+                    activeExtraFilterCount > 0 &&
+                      "border-solid border-primary/50"
+                  )}
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>Filters</span>
+                  {activeExtraFilterCount > 0 ? (
+                    <>
+                      <span className="mx-0.5 h-3.5 w-px bg-border" />
+                      <Badge
+                        variant="secondary"
+                        className="rounded-sm px-1.5 font-normal"
+                      >
+                        {activeExtraFilterCount}
+                      </Badge>
+                    </>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[340px] sm:w-[400px] p-0">
+                <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                  <span className="text-xs font-semibold text-foreground">
+                    Filter Tasks
+                  </span>
+                  {activeExtraFilterCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={resetExtraTableFilters}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Clear all ({activeExtraFilterCount})
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="max-h-[65vh] space-y-4 overflow-y-auto p-3">
+                  {/* User search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      User
+                    </div>
+                    {tableUserIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableUserIds.map((uid) => {
+                          const u = users.find((x) => x.id === uid)
+                          return (
+                            <Badge
+                              key={uid}
+                              variant="secondary"
+                              className="gap-1 pr-1 text-[11px] font-normal"
+                            >
+                              {u?.name || uid}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    prev.filter((id) => id !== uid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${u?.name || uid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
                     ) : null}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-56 p-2">
-                  <div className="mb-1.5 px-2 py-1 text-xs font-medium text-muted-foreground">
-                    Filter by Brand
-                  </div>
-                  <div className="max-h-56 space-y-0.5 overflow-y-auto">
-                    {brands.map((b) => {
-                      const isChecked = tableBrandIds.includes(b.id)
-                      return (
-                        <button
-                          key={b.id}
-                          type="button"
-                          onClick={() =>
-                            setTableBrandIds((prev) =>
-                              isChecked
-                                ? prev.filter((id) => id !== b.id)
-                                : [...prev, b.id]
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={userFilterQuery}
+                        onChange={(e) => setUserFilterQuery(e.target.value)}
+                        placeholder="Search users by name or email..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {userFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterUsers.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No users found.
+                          </div>
+                        ) : (
+                          matchedFilterUsers.map((u) => {
+                            const checked = tableUserIds.includes(u.id)
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== u.id)
+                                      : [...prev, u.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {u.name}
+                                  <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                                    {u.role}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
                             )
-                          }
-                          className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Project search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Project
+                    </div>
+                    {tableProjectIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableProjectIds.map((pid) => {
+                          const p = projects.find((x) => x.id === pid)
+                          return (
+                            <Badge
+                              key={pid}
+                              variant="secondary"
+                              className="gap-1 pr-1 text-[11px] font-normal"
+                            >
+                              {p?.name || pid}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableProjectIds((prev) =>
+                                    prev.filter((id) => id !== pid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${p?.name || pid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={projectFilterQuery}
+                        onChange={(e) => setProjectFilterQuery(e.target.value)}
+                        placeholder="Search projects by name or brand..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {projectFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterProjects.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No projects found.
+                          </div>
+                        ) : (
+                          matchedFilterProjects.map((p) => {
+                            const checked = tableProjectIds.includes(p.id)
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableProjectIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== p.id)
+                                      : [...prev, p.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {p.name}
+                                  <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                                    {p.brandName}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Brand search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Brand
+                    </div>
+                    {tableBrandIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableBrandIds.map((bid) => {
+                          const b = brands.find((x) => x.id === bid)
+                          return (
+                            <Badge
+                              key={bid}
+                              variant="secondary"
+                              className="gap-1.5 pr-1 text-[11px] font-normal"
+                            >
+                              <span
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor: b?.primaryColor || "#2563EB",
+                                }}
+                              />
+                              <span>{b?.name || bid}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    prev.filter((id) => id !== bid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${b?.name || bid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={brandFilterQuery}
+                        onChange={(e) => setBrandFilterQuery(e.target.value)}
+                        placeholder="Search brands..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {brandFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterBrands.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No brands found.
+                          </div>
+                        ) : (
+                          matchedFilterBrands.map((b) => {
+                            const checked = tableBrandIds.includes(b.id)
+                            return (
+                              <button
+                                key={b.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== b.id)
+                                      : [...prev, b.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="size-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: b.primaryColor }}
+                                  />
+                                  <span className="truncate font-medium">
+                                    {b.name}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* QA Status */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      QA Status
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          "QA Pass",
+                          "QA Failed",
+                          "Under QA Review",
+                          "Not Reviewed",
+                        ] as TaskQaStatus[]
+                      ).map((status) => {
+                        const checked = tableQaStatuses.includes(status)
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() =>
+                              setTableQaStatuses((prev) =>
+                                checked
+                                  ? prev.filter((s) => s !== status)
+                                  : [...prev, status]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
                             <span
                               className={cn(
-                                "flex size-4 shrink-0 items-center justify-center rounded-sm border",
-                                isChecked
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-muted-foreground/40"
+                                "size-1.5 rounded-full",
+                                QA_STATUS_META[status].dotClass
                               )}
-                            >
-                              {isChecked ? (
-                                <Check className="size-3" />
-                              ) : null}
-                            </span>
-                            <span
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: b.primaryColor }}
                             />
-                            <span className="truncate">{b.name}</span>
-                          </div>
-                        </button>
-                      )
-                    })}
+                            <span>{status}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  {tableBrandIds.length > 0 ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setTableBrandIds([])}
-                      className="mt-1.5 w-full"
-                    >
-                      Clear filter
-                    </Button>
-                  ) : null}
-                </PopoverContent>
-              </Popover>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setHasRevisionOnly((prev) => !prev)}
-                aria-pressed={hasRevisionOnly}
-                className={cn(
-                  "h-8 gap-1.5",
-                  hasRevisionOnly
-                    ? "border-primary/60 bg-primary/10 text-primary hover:bg-primary/15"
-                    : "border-dashed"
-                )}
-              >
-                {hasRevisionOnly ? (
-                  <Check className="size-3.5" />
-                ) : (
-                  <PlusCircle className="size-3.5" />
-                )}
-                <span>Has revision</span>
-              </Button>
+                  {/* Priority */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Priority
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TASK_PRIORITIES.map((p) => {
+                        const checked = tablePriorities.includes(p)
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() =>
+                              setTablePriorities((prev) =>
+                                checked
+                                  ? prev.filter((x) => x !== p)
+                                  : [...prev, p]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            <Flag
+                              className={cn(
+                                "size-3",
+                                PRIORITY_META[p].flagClass
+                              )}
+                            />
+                            <span>{p}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setNoTeamMembersOnly((prev) => !prev)}
-                aria-pressed={noTeamMembersOnly}
-                className={cn(
-                  "h-8 gap-1.5",
-                  noTeamMembersOnly
-                    ? "border-primary/60 bg-primary/10 text-primary hover:bg-primary/15"
-                    : "border-dashed"
-                )}
-              >
-                {noTeamMembersOnly ? (
-                  <Check className="size-3.5" />
-                ) : (
-                  <PlusCircle className="size-3.5" />
-                )}
-                <span>Has no team members</span>
-              </Button>
-            </>
+                  {/* Conditions */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Conditions
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHasRevisionOnly((prev) => !prev)}
+                        aria-pressed={hasRevisionOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          hasRevisionOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {hasRevisionOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has revision</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setNoTeamMembersOnly((prev) => !prev)}
+                        aria-pressed={noTeamMembersOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          noTeamMembersOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {noTeamMembersOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has no team members</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
           }
-          hasExtraFilters={
-            tableBrandIds.length > 0 || hasRevisionOnly || noTeamMembersOnly
-          }
-          onResetExtraFilters={() => {
-            setTableBrandIds([])
-            setHasRevisionOnly(false)
-            setNoTeamMembersOnly(false)
-          }}
+          hasExtraFilters={activeExtraFilterCount > 0}
+          onResetExtraFilters={resetExtraTableFilters}
           exportModule="Tasks"
           onRowClick={(task) => openTask(task.id)}
         />
