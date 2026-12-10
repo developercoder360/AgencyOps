@@ -1,4 +1,18 @@
-import type { Task, TaskRevision } from "@/types"
+import { isOfflineMerchant } from "@/lib/gateways"
+import type {
+  Brand,
+  City,
+  Invoice,
+  Lead,
+  LeadSource,
+  PaymentGateway,
+  Project,
+  SignUp,
+  StaffUser,
+  Task,
+  TaskRevision,
+  Transaction,
+} from "@/types"
 import {
   createInitialEmptyData,
   STORE_STORAGE_KEY,
@@ -159,6 +173,190 @@ export function migrateTask(rawTask: unknown): Task {
   return task as unknown as Task
 }
 
+export function migrateBrand(rawBrand: unknown): Brand {
+  if (!rawBrand || typeof rawBrand !== "object") {
+    return rawBrand as Brand
+  }
+  const b = { ...(rawBrand as Record<string, unknown>) }
+  if (!b.address && typeof b.tagline === "string") {
+    b.address = "100 Montgomery St, Suite 1200, San Francisco, CA 94104"
+  } else if (!b.address) {
+    b.address = ""
+  }
+  if (!b.merchantKeys || typeof b.merchantKeys !== "object") {
+    b.merchantKeys = {}
+  }
+  return b as unknown as Brand
+}
+
+export function migrateLead(rawLead: unknown, index: number): Lead {
+  if (!rawLead || typeof rawLead !== "object") {
+    return rawLead as Lead
+  }
+  const ld = { ...(rawLead as Record<string, unknown>) }
+  if (!ld.address) {
+    ld.address = "120 Broadway, Suite 1400"
+  }
+  if (!ld.zipCode) {
+    ld.zipCode = "10005"
+  }
+  if (!Array.isArray(ld.services) || ld.services.length === 0) {
+    ld.services = ["Website Design & Development", "Brand Identity"]
+  }
+  if (!ld.description && typeof ld.notes === "string") {
+    ld.description = ld.notes
+  }
+  return ld as unknown as Lead
+}
+
+export function migrateInvoice(
+  rawInvoice: unknown,
+  index: number,
+  users: StaffUser[],
+  leads: Lead[],
+  cities: City[]
+): Invoice {
+  if (!rawInvoice || typeof rawInvoice !== "object") {
+    return rawInvoice as Invoice
+  }
+  const inv = { ...(rawInvoice as Record<string, unknown>) }
+  if (!inv.leadId) {
+    inv.leadId = `lead-${(index % 8) + 1}`
+  }
+  if (!inv.saleType) {
+    inv.saleType = index % 3 === 0 ? "Upsell" : "Sale"
+  }
+  if (!inv.createdAt && typeof inv.issuedAt === "string") {
+    inv.createdAt = inv.issuedAt
+  }
+  if (!inv.createdBy) {
+    const rep =
+      typeof inv.salesRepId === "string"
+        ? users.find((u) => u.id === inv.salesRepId)
+        : undefined
+    inv.createdBy = rep?.name ?? users[0]?.name ?? "Marcus Vance"
+  }
+  const gateway = inv.gateway as PaymentGateway | undefined
+  if (gateway && !isOfflineMerchant(gateway) && !inv.billingDetails) {
+    const lead =
+      typeof inv.leadId === "string"
+        ? leads.find((l) => l.id === inv.leadId)
+        : undefined
+    const cityObj = cities.find(
+      (c) => c.name.toLowerCase() === (lead?.city || "").toLowerCase()
+    )
+    if (lead) {
+      inv.billingDetails = {
+        addressLine1: lead.address || "120 Broadway",
+        addressLine2: "",
+        city: lead.city || cityObj?.name || "",
+        state: lead.state || cityObj?.state || "",
+        country: lead.country || cityObj?.country || "United States",
+        zipCode: lead.zipCode || "10005",
+      }
+    }
+  }
+  return inv as unknown as Invoice
+}
+
+const DEFAULT_LEAD_SOURCES: LeadSource[] = [
+  "Google Ads",
+  "Bing Ads",
+  "Website",
+  "Organic SEO",
+  "Referral",
+  "Social Media",
+  "Email Campaign",
+]
+
+export function migrateTransaction(
+  rawTx: unknown,
+  index: number,
+  invoices: Invoice[],
+  leads: Lead[]
+): Transaction {
+  if (!rawTx || typeof rawTx !== "object") {
+    return rawTx as Transaction
+  }
+  const tx = { ...(rawTx as Record<string, unknown>) }
+  const linkedInvoice =
+    typeof tx.invoiceId === "string"
+      ? invoices.find((inv) => inv.id === tx.invoiceId)
+      : undefined
+  const linkedLead = linkedInvoice?.leadId
+    ? leads.find((ld) => ld.id === linkedInvoice.leadId)
+    : undefined
+
+  if (!tx.saleType) {
+    tx.saleType = linkedInvoice?.saleType ?? (index % 3 === 0 ? "Upsell" : "Sale")
+  }
+  if (!tx.source) {
+    tx.source =
+      linkedLead?.source ?? DEFAULT_LEAD_SOURCES[index % DEFAULT_LEAD_SOURCES.length]
+  }
+  return tx as unknown as Transaction
+}
+
+export function migrateProject(rawProject: unknown, index: number): Project {
+  if (!rawProject || typeof rawProject !== "object") {
+    return rawProject as Project
+  }
+  const prj = { ...(rawProject as Record<string, unknown>) }
+  if (!prj.leadId) {
+    prj.leadId = `lead-${(index % 8) + 1}`
+  }
+  return prj as unknown as Project
+}
+
+export function migrateSignUp(
+  rawSignUp: unknown,
+  index: number,
+  leads: Lead[],
+  brands: Brand[],
+  cities: City[]
+): SignUp {
+  if (!rawSignUp || typeof rawSignUp !== "object") {
+    return rawSignUp as SignUp
+  }
+  const su = { ...(rawSignUp as Record<string, unknown>) }
+  if (!Array.isArray(su.assignedStaffIds)) {
+    const linkedLead =
+      typeof su.leadId === "string"
+        ? leads.find((l) => l.id === su.leadId)
+        : undefined
+    su.assignedStaffIds = linkedLead?.assignedStaffIds ?? []
+  }
+  if (typeof su.createdAt === "string" && su.createdAt.length === 10) {
+    const hour = String(9 + (index % 10)).padStart(2, "0")
+    const min = String((index * 13) % 60).padStart(2, "0")
+    su.createdAt = `${su.createdAt} ${hour}:${min}`
+  }
+  const cityName = typeof su.city === "string" ? su.city.toLowerCase() : ""
+  const cityObj = cities.find((c) => c.name.toLowerCase() === cityName)
+  if (!su.state && cityObj?.state) {
+    su.state = cityObj.state
+  }
+  if (!su.country) {
+    su.country = cityObj?.country || "United States"
+  }
+  if (!su.zipCode) {
+    const sampleZips = ["10005", "10017", "60654", "78701", "98104", "94104"]
+    su.zipCode = sampleZips[index % sampleZips.length]
+  }
+  if (!su.referralUrl) {
+    const brand = brands.find(
+      (b) => b.id === su.brandId || b.name === su.brandName
+    )
+    const domain = brand?.domain || "agencyops.io"
+    const sourceSlug = String(su.source || "website")
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+    const campaign = String(su.utmCampaign || "direct")
+    su.referralUrl = `https://${domain}/get-started?utm_source=${sourceSlug}&utm_campaign=${campaign}`
+  }
+  return su as unknown as SignUp
+}
+
 export function loadStoredData(): StoreData {
   if (typeof window === "undefined") {
     return createInitialEmptyData()
@@ -185,124 +383,44 @@ export function loadStoredData(): StoreData {
     const base = createInitialEmptyData()
     const rawTasks = Array.isArray(parsed.tasks) ? parsed.tasks : base.tasks
     const migratedTasks = rawTasks.map(migrateTask)
-    const migratedLeads = Array.isArray(parsed.leads)
-      ? parsed.leads.map((lead) => {
-          const rawLead = lead as unknown as Record<string, unknown>
-          const assignedStaffIds = Array.isArray(rawLead.assignedStaffIds)
-            ? rawLead.assignedStaffIds.filter((id): id is string => typeof id === "string")
-            : typeof rawLead.assignedToId === "string" && rawLead.assignedToId
-              ? [rawLead.assignedToId]
-              : []
-          const assignmentHistory = Array.isArray(rawLead.assignmentHistory)
-            ? rawLead.assignmentHistory
-            : []
-          return {
-            ...lead,
-            assignedStaffIds,
-            assignmentHistory,
-          }
-        })
-      : base.leads
-    const migratedInvoices = Array.isArray(parsed.invoices)
-      ? parsed.invoices.map((inv) => {
-          const rawInv = inv as unknown as Record<string, unknown>
-          const lineItems = Array.isArray(rawInv.lineItems)
-            ? rawInv.lineItems
-            : Array.isArray(rawInv.items)
-              ? rawInv.items
-              : []
-          const total =
-            typeof rawInv.total === "number"
-              ? rawInv.total
-              : typeof rawInv.amount === "number"
-                ? rawInv.amount
-                : 0
-          return {
-            ...inv,
-            lineItems,
-            subtotal: typeof rawInv.subtotal === "number" ? rawInv.subtotal : total,
-            taxRate: typeof rawInv.taxRate === "number" ? rawInv.taxRate : 0,
-            taxAmount: typeof rawInv.taxAmount === "number" ? rawInv.taxAmount : 0,
-            discountAmount: typeof rawInv.discountAmount === "number" ? rawInv.discountAmount : 0,
-            total,
-            issuedAt:
-              typeof rawInv.issuedAt === "string" && rawInv.issuedAt
-                ? rawInv.issuedAt
-                : typeof rawInv.createdAt === "string"
-                  ? rawInv.createdAt
-                  : "",
-            salesRepId:
-              typeof rawInv.salesRepId === "string" && rawInv.salesRepId
-                ? rawInv.salesRepId
-                : typeof rawInv.createdById === "string"
-                  ? rawInv.createdById
-                  : "usr-1",
-            attachments: Array.isArray(rawInv.attachments) ? rawInv.attachments : [],
-          }
-        })
-      : base.invoices
-    const migratedSignups = Array.isArray(parsed.signups)
-      ? parsed.signups.map((su, idx) => {
-          const rawSu = su as unknown as Record<string, unknown>
-          return {
-            ...su,
-            code:
-              typeof rawSu.code === "string" && rawSu.code
-                ? rawSu.code
-                : `SU-${101 + idx}`,
-            name:
-              typeof rawSu.name === "string" && rawSu.name
-                ? rawSu.name
-                : typeof rawSu.clientName === "string"
-                  ? rawSu.clientName
-                  : "",
-            city: typeof rawSu.city === "string" ? rawSu.city : "",
-            createdAt:
-              typeof rawSu.createdAt === "string" && rawSu.createdAt
-                ? rawSu.createdAt
-                : typeof rawSu.signedUpAt === "string"
-                  ? rawSu.signedUpAt
-                  : "",
-          }
-        })
-      : base.signups
-    const migratedTransactions = Array.isArray(parsed.transactions)
-      ? parsed.transactions.map((tx) => {
-          const rawTx = tx as unknown as Record<string, unknown>
-          const createdAt =
-            typeof rawTx.createdAt === "string" && rawTx.createdAt
-              ? rawTx.createdAt
-              : typeof rawTx.timestamp === "string"
-                ? rawTx.timestamp
-                : ""
-          return {
-            ...tx,
-            createdAt,
-          }
-        })
+    const rawBrands = Array.isArray(parsed.brands) ? parsed.brands : base.brands
+    const migratedBrands = rawBrands.map(migrateBrand)
+    const rawCities = Array.isArray(parsed.cities) ? parsed.cities : base.cities
+    const rawLeads = Array.isArray(parsed.leads) ? parsed.leads : base.leads
+    const migratedLeads = rawLeads.map(migrateLead)
+    const rawSignUps = Array.isArray(parsed.signups) ? parsed.signups : base.signups
+    const migratedSignUps = rawSignUps.map((su, idx) =>
+      migrateSignUp(su, idx, migratedLeads, migratedBrands, rawCities)
+    )
+    const rawUsers =
+      Array.isArray(parsed.users) && parsed.users.length > 0
+        ? parsed.users
+        : base.users
+    const rawInvoices = Array.isArray(parsed.invoices) ? parsed.invoices : base.invoices
+    const migratedInvoices = rawInvoices.map((inv, idx) =>
+      migrateInvoice(inv, idx, rawUsers, migratedLeads, rawCities)
+    )
+    const rawTransactions = Array.isArray(parsed.transactions)
+      ? parsed.transactions
       : base.transactions
+    const migratedTransactions = rawTransactions.map((tx, idx) =>
+      migrateTransaction(tx, idx, migratedInvoices, migratedLeads)
+    )
+    const rawProjects = Array.isArray(parsed.projects) ? parsed.projects : base.projects
+    const migratedProjects = rawProjects.map(migrateProject)
 
     const result: StoreData = {
       version: STORE_VERSION,
-      brands: Array.isArray(parsed.brands) ? parsed.brands : base.brands,
+      brands: migratedBrands,
       cities: Array.isArray(parsed.cities) ? parsed.cities : base.cities,
       teams: Array.isArray(parsed.teams) ? parsed.teams : base.teams,
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
       leads: migratedLeads,
-      signups: migratedSignups,
-      briefs: (() => {
-        const seedBriefs = getDemoDataset().briefs
-        if (!Array.isArray(parsed.briefs) || parsed.briefs.length === 0) {
-          return seedBriefs
-        }
-        const existingIds = new Set(parsed.briefs.map((b) => b.id))
-        const missingSeeds = seedBriefs.filter((b) => !existingIds.has(b.id))
-        return missingSeeds.length > 0 ? [...missingSeeds, ...parsed.briefs] : parsed.briefs
-      })(),
+      signups: migratedSignUps,
       invoices: migratedInvoices,
       transactions: migratedTransactions,
       marketingSpendings: Array.isArray(parsed.marketingSpendings) ? parsed.marketingSpendings : base.marketingSpendings,
-      projects: Array.isArray(parsed.projects) ? parsed.projects : base.projects,
+      projects: migratedProjects,
       tasks: migratedTasks,
       tasksViewMode:
         parsed.tasksViewMode === "list" || parsed.tasksViewMode === "table"

@@ -33,6 +33,7 @@ export type PaymentStatus =
   | "Processing"
   | "Success"
   | "Denied"
+  | "Expired"
   | "Refund Requested"
   | "Refunded"
   | "Chargeback"
@@ -73,6 +74,11 @@ export type PaymentGateway =
   | "Authorize.Net"
   | "NMI"
   | "Bank Transfer"
+  | "ACH Routing"
+  | "Zelle"
+  | "Wise"
+
+export type SaleType = "Sale" | "Upsell"
 
 export type PermissionModule =
   | "dashboard"
@@ -101,12 +107,42 @@ export interface ModulePermissions {
   export: boolean
 }
 
+export interface StripeMerchantKeys {
+  publishableKey?: string
+  secretKey?: string
+}
+
+export interface AuthorizeNetMerchantKeys {
+  merchantId?: string
+  transactionKey?: string
+  loginId?: string
+}
+
+export interface NmiMerchantKeys {
+  dataTokenizationKey?: string
+  securityKey?: string
+}
+
+export interface SquareMerchantKeys {
+  applicationId?: string
+  accessToken?: string
+  locationId?: string
+}
+
+export interface BrandMerchantKeys {
+  stripe?: StripeMerchantKeys
+  authorizeNet?: AuthorizeNetMerchantKeys
+  nmi?: NmiMerchantKeys
+  square?: SquareMerchantKeys
+}
+
 export interface Brand {
   id: string
   name: string
   slug: string
   domain: string
-  tagline: string
+  address: string
+  tagline?: string
   primaryColor: string
   logoText: string
   logoUrl?: string
@@ -116,6 +152,7 @@ export interface Brand {
   monthlyRevenueUsd: number
   status: "Active" | "Inactive"
   createdAt: string
+  merchantKeys?: BrandMerchantKeys
 }
 
 export interface Team {
@@ -179,17 +216,23 @@ export interface Lead {
   name: string
   email: string
   phone: string
-  company: string
+  company?: string
   brandId: string
   brandName: string
   source: LeadSource
+  address?: string
   city: string
+  state?: string
+  zipCode?: string
   country: string
-  estimatedValue: number
+  services?: string[]
+  estimatedValue?: number
   currency: CurrencyCode
-  status: LeadStatus
+  status?: LeadStatus
   assignedStaffIds: string[]
+  clientPassword?: string
   createdAt: string
+  description?: string
   notes: string
   assignmentHistory: LeadAssignmentEvent[]
 }
@@ -203,10 +246,16 @@ export interface SignUp {
   brandId: string
   brandName: string
   serviceInterest: string
+  services?: string[]
   source: LeadSource
   city: string
+  state?: string
+  zipCode?: string
+  country?: string
+  referralUrl?: string
   ipAddress: string
   utmCampaign: string
+  assignedStaffIds?: string[]
   convertedToLead: boolean
   leadId?: string
   createdAt: string
@@ -230,9 +279,19 @@ export interface InvoiceLineItem {
   unitPrice: number
 }
 
+export interface InvoiceBillingDetails {
+  addressLine1?: string
+  addressLine2?: string
+  city?: string
+  state?: string
+  country?: string
+  zipCode?: string
+}
+
 export interface Invoice {
   id: string
   invoiceNumber: string
+  transactionId?: string
   clientName: string
   clientEmail: string
   clientCompany: string
@@ -240,7 +299,9 @@ export interface Invoice {
   brandName: string
   projectId?: string
   projectName?: string
+  leadId?: string
   gateway: PaymentGateway
+  saleType?: SaleType
   currency: CurrencyCode
   lineItems: InvoiceLineItem[]
   subtotal: number
@@ -251,8 +312,11 @@ export interface Invoice {
   status: PaymentStatus
   dueDate: string
   issuedAt: string
+  createdAt?: string
+  createdBy?: string
   paidAt?: string
   salesRepId: string
+  billingDetails?: InvoiceBillingDetails
   attachments: AttachmentFile[]
   notes?: string
 }
@@ -275,6 +339,8 @@ export interface Transaction {
   brandId: string
   brandName: string
   gateway: PaymentGateway
+  saleType?: SaleType
+  source?: LeadSource
   currency: CurrencyCode
   amount: number
   amountUsd: number
@@ -321,6 +387,7 @@ export interface Project {
   clientCompany: string
   brandId: string
   brandName: string
+  leadId?: string
   category:
     | "Web Design"
     | "Logo & Branding"
