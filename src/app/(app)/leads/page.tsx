@@ -54,9 +54,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { formatCurrency } from "@/lib/currency"
+import { formatCurrency, toUsd } from "@/lib/currency"
 import { useStore } from "@/lib/store"
-import type { Lead } from "@/types"
+import type { CurrencyCode, Lead } from "@/types"
 
 export default function LeadsPage() {
   const {
@@ -131,6 +131,37 @@ export default function LeadsPage() {
       return false
     })
   }, [invoices, selectedLead])
+
+  const leadRevenueStats = React.useMemo(() => {
+    const currencies: CurrencyCode[] = ["USD", "GBP", "CAD", "AED"]
+    const byCurrency: Record<CurrencyCode, { amount: number; amountUsd: number; count: number }> = {
+      USD: { amount: 0, amountUsd: 0, count: 0 },
+      GBP: { amount: 0, amountUsd: 0, count: 0 },
+      CAD: { amount: 0, amountUsd: 0, count: 0 },
+      AED: { amount: 0, amountUsd: 0, count: 0 },
+    }
+    let totalUsd = 0
+    let settledCount = 0
+
+    for (const inv of leadInvoices) {
+      if (inv.status !== "Success" && inv.status !== "Processing") continue
+      const usdVal = toUsd(inv.total, inv.currency)
+      totalUsd += usdVal
+      settledCount += 1
+      if (byCurrency[inv.currency]) {
+        byCurrency[inv.currency].amount += inv.total
+        byCurrency[inv.currency].amountUsd += usdVal
+        byCurrency[inv.currency].count += 1
+      }
+    }
+
+    return {
+      currencies,
+      byCurrency,
+      totalUsd: Math.round(totalUsd * 100) / 100,
+      settledCount,
+    }
+  }, [leadInvoices])
 
   const leadProjects = React.useMemo(() => {
     if (!selectedLead) return []
@@ -627,41 +658,91 @@ export default function LeadsPage() {
                     </TabsList>
 
                     {/* Invoices Tab Content */}
-                    <TabsContent value="invoices" className="space-y-2 pt-1 focus-visible:outline-none">
+                    <TabsContent value="invoices" className="space-y-3 pt-1 focus-visible:outline-none">
                       {leadInvoices.length > 0 ? (
-                        <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
-                          {leadInvoices.map((inv) => (
-                            <div
-                              key={inv.id}
-                              className="flex items-center justify-between rounded-xl border border-border p-3 text-xs hover:bg-muted/30 transition-colors"
-                            >
-                              <div className="space-y-1 min-w-0 pr-3">
-                                <div className="flex items-center gap-2">
-                                  <Link
-                                    href={`/invoice/${inv.id}`}
-                                    className="font-mono font-semibold text-primary hover:underline truncate"
-                                  >
-                                    {inv.invoiceNumber}
-                                  </Link>
-                                  <StatusBadge status={inv.status} />
-                                </div>
-                                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                                  <span>Due {inv.dueDate}</span>
-                                  <span>•</span>
-                                  <GatewayBadge gateway={inv.gateway} />
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <div className="font-semibold tabular-nums text-sm text-foreground">
-                                  {formatCurrency(inv.total, inv.currency)}
-                                </div>
-                                <div className="text-[10px] text-muted-foreground">
-                                  {inv.currency}
-                                </div>
+                        <>
+                          {/* Revenue by Currency Stats */}
+                          <div className="rounded-xl border border-border bg-muted/20 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                                Revenue by Currency
+                              </span>
+                              <div className="flex items-center gap-1.5 text-xs">
+                                <span className="text-[11px] text-muted-foreground">
+                                  Total (USD Eq.):
+                                </span>
+                                <span className="font-semibold tabular-nums text-foreground">
+                                  {formatCurrency(leadRevenueStats.totalUsd, "USD")}
+                                </span>
+                                <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal">
+                                  {leadRevenueStats.settledCount}/{leadInvoices.length} settled
+                                </Badge>
                               </div>
                             </div>
-                          ))}
-                        </div>
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                              {leadRevenueStats.currencies.map((code) => {
+                                const stat = leadRevenueStats.byCurrency[code]
+                                return (
+                                  <div
+                                    key={code}
+                                    className="rounded-lg border border-border/70 bg-background px-2.5 py-2"
+                                  >
+                                    <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                                      <span className="font-mono font-semibold text-foreground">{code}</span>
+                                      <span>{stat.count} inv</span>
+                                    </div>
+                                    <div className="mt-0.5 text-xs font-semibold tabular-nums text-foreground truncate">
+                                      {formatCurrency(stat.amount, code)}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                            {leadInvoices.map((inv) => {
+                              const saleType = inv.saleType || "Sale"
+                              return (
+                                <div
+                                  key={inv.id}
+                                  className="flex items-center justify-between rounded-xl border border-border p-3 text-xs hover:bg-muted/30 transition-colors"
+                                >
+                                  <div className="space-y-1 min-w-0 pr-3">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <Link
+                                        href={`/invoice/${inv.id}`}
+                                        className="font-mono font-semibold text-primary hover:underline truncate"
+                                      >
+                                        {inv.invoiceNumber}
+                                      </Link>
+                                      <StatusBadge status={inv.status} />
+                                      <Badge
+                                        variant={saleType === "Upsell" ? "default" : "secondary"}
+                                        className="h-5 px-1.5 text-[10px] font-normal"
+                                      >
+                                        {saleType}
+                                      </Badge>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                      <span>Due {inv.dueDate}</span>
+                                      <span>•</span>
+                                      <GatewayBadge gateway={inv.gateway} />
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <div className="font-semibold tabular-nums text-sm text-foreground">
+                                      {formatCurrency(inv.total, inv.currency)}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                      {inv.currency}
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </>
                       ) : (
                         <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                           <FileText className="size-8 mx-auto mb-2 text-muted-foreground/40" />
