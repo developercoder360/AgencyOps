@@ -76,12 +76,6 @@ import {
 } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  EMPTY_DOC,
-  RichTextEditor,
-  RichTextViewer,
-  jsonDocToPlainText,
-} from "@/components/rich-text"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/types"
 
@@ -96,18 +90,14 @@ export function ProjectDetailClient({
     users,
     signups,
     leads,
-    chatThreads,
     getProjectById,
     updateProject,
     addProjectComment,
-    createChatThread,
-    sendMessage,
   } = useStore()
 
   const project = getProjectById(initialProject.id) ?? initialProject
   const [activeTab, setActiveTab] = React.useState<string>("overview")
   const [newComment, setNewComment] = React.useState("")
-  const [chatDraftDoc, setChatDraftDoc] = React.useState<Record<string, unknown>>(EMPTY_DOC)
   const [taskSearchQuery, setTaskSearchQuery] = React.useState("")
   const [taskStatusFilter, setTaskStatusFilter] = React.useState("all")
   const [addMemberOpen, setAddMemberOpen] = React.useState(false)
@@ -130,33 +120,6 @@ export function ProjectDetailClient({
     [storeFiles, project.id]
   )
   const comments = project.comments || []
-
-  const projectThread = React.useMemo(
-    () => chatThreads.find((t) => t.projectId === project.id),
-    [chatThreads, project.id]
-  )
-
-  const handleSendProjectChat = () => {
-    const plain = jsonDocToPlainText(chatDraftDoc).trim()
-    if (!plain) return
-    let threadId = projectThread?.id
-    if (!threadId) {
-      const created = createChatThread({
-        projectId: project.id,
-        projectName: project.name,
-        brandName: project.brandName,
-        participantIds: [project.managerId, ...(project.memberIds ?? [])].filter(Boolean),
-        lastMessagePreview: plain,
-        lastMessageAt: new Date().toISOString().slice(0, 10),
-      })
-      threadId = created.id
-    }
-    sendMessage(threadId, plain, undefined, undefined, {
-      richContent: chatDraftDoc,
-    })
-    setChatDraftDoc(EMPTY_DOC)
-    toast.success("Message sent to project chat")
-  }
 
   const projectTasks = React.useMemo(
     () => tasks.filter((t) => t.projectId === project.id),
@@ -742,16 +705,6 @@ export function ProjectDetailClient({
               <span>Activity Feed</span>
               <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
                 {comments.length}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="chat"
-              className="flex-none rounded-none border-0 border-b-2 border-transparent px-3.5 py-2.5 text-xs sm:text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:font-semibold focus-visible:ring-0 focus-visible:outline-none"
-            >
-              <MessageSquare className="size-4" />
-              <span>Chat</span>
-              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
-                {projectThread?.messages.length ?? 0}
               </span>
             </TabsTrigger>
           </TabsList>
@@ -1392,120 +1345,6 @@ export function ProjectDetailClient({
             comments={comments}
             files={files}
           />
-        </TabsContent>
-
-        {/* TAB 6: PROJECT CHAT */}
-        <TabsContent value="chat" className="space-y-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3 border-b border-border">
-              <div>
-                <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                  <MessageSquare className="size-4 text-primary" />
-                  Project Chat — {project.name}
-                </CardTitle>
-                <CardDescription>
-                  {projectThread
-                    ? `${projectThread.participantIds.length} participants • ${projectThread.messages.length} messages`
-                    : "Start a real-time discussion thread for this project."}
-                </CardDescription>
-              </div>
-              <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <Link href="/chats">
-                  <ExternalLink className="size-3.5" />
-                  Open Full Chats
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4">
-              {/* Message List */}
-              <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
-                {!projectThread || projectThread.messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-10 text-center">
-                    <MessageSquare className="size-8 text-muted-foreground/50 mb-2" />
-                    <p className="text-sm font-medium text-foreground">No chat messages yet</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      Send the first message below to start the project conversation.
-                    </p>
-                  </div>
-                ) : (
-                  projectThread.messages.map((msg) => {
-                    const sender = users.find((u) => u.id === msg.senderId)
-                    return (
-                      <div
-                        key={msg.id}
-                        className="flex items-start gap-3 rounded-lg border border-border/60 bg-muted/20 p-3"
-                      >
-                        <Avatar className="size-8 shrink-0">
-                          <AvatarFallback
-                            className={cn(
-                              "text-[11px] font-semibold text-white",
-                              sender?.avatarColor ?? "bg-primary"
-                            )}
-                          >
-                            {sender?.avatarInitials ?? msg.senderName.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-foreground">
-                              {msg.senderName}
-                            </span>
-                            <span className="text-[11px] text-muted-foreground tabular-nums">
-                              {msg.timestamp}
-                            </span>
-                          </div>
-                          {msg.richContent ? (
-                            <RichTextViewer
-                              value={msg.richContent}
-                              className="text-sm text-foreground"
-                            />
-                          ) : (
-                            <p className="whitespace-pre-wrap text-sm text-foreground">
-                              {msg.content}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-
-              {/* Composer */}
-              <div className="space-y-2 border-t border-border pt-3">
-                <RichTextEditor
-                  value={chatDraftDoc}
-                  format="json"
-                  variant="full"
-                  placeholder={`Message ${project.name}... (Ctrl+Enter to send)`}
-                  onChange={(out) => setChatDraftDoc(out as Record<string, unknown>)}
-                  onSubmit={handleSendProjectChat}
-                  mentionItems={users.map((u) => ({
-                    id: u.id,
-                    name: u.name,
-                    avatarInitials: u.avatarInitials,
-                    avatarColor: u.avatarColor,
-                  }))}
-                  minHeight="120px"
-                />
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-muted-foreground">
-                    Ctrl+Enter / Cmd+Enter to send
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleSendProjectChat}
-                    disabled={!jsonDocToPlainText(chatDraftDoc).trim()}
-                    className="gap-1.5"
-                  >
-                    <Send className="size-3.5" />
-                    Send Message
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </TabsContent>
       </Tabs>
 
