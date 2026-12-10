@@ -144,8 +144,8 @@ export function resolveClientProfile(
       (matchedSignup &&
         p.clientName.toLowerCase() === matchedSignup.name.toLowerCase()) ||
       (matchedLead &&
-        (p.clientCompany.toLowerCase() === matchedLead.company.toLowerCase() ||
-          p.clientName.toLowerCase() === matchedLead.name.toLowerCase()))
+        ((p.clientCompany ?? "").toLowerCase() === (matchedLead.company ?? "").toLowerCase() ||
+          (p.clientName ?? "").toLowerCase() === (matchedLead.name ?? "").toLowerCase()))
   )
 
   const projectIdSet = new Set(clientProjects.map((p) => p.id))
@@ -192,8 +192,8 @@ export function resolveTaskClientKey(
     if (matchedSignup) return matchedSignup.id
     const matchedLead = leads.find(
       (l) =>
-        l.company.toLowerCase() === project.clientCompany.toLowerCase() ||
-        l.name.toLowerCase() === project.clientName.toLowerCase()
+        (l.company ?? "").toLowerCase() === (project.clientCompany ?? "").toLowerCase() ||
+        (l.name ?? "").toLowerCase() === (project.clientName ?? "").toLowerCase()
     )
     if (matchedLead) return matchedLead.id
     const slug = slugifyClientKey(project.clientCompany || project.clientName)

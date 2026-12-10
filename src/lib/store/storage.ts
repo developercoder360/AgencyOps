@@ -417,6 +417,7 @@ export function loadStoredData(): StoreData {
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
       leads: migratedLeads,
       signups: migratedSignUps,
+      briefs: Array.isArray(parsed.briefs) && parsed.briefs.length > 0 ? parsed.briefs : getDemoDataset().briefs,
       invoices: migratedInvoices,
       transactions: migratedTransactions,
       marketingSpendings: Array.isArray(parsed.marketingSpendings) ? parsed.marketingSpendings : base.marketingSpendings,
