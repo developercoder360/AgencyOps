@@ -22,17 +22,24 @@ import type {
   AttachmentFile,
   AttendanceRecord,
   Brand,
+  BriefRecord,
   ChatMessage,
   ChatThread,
   City,
   Department,
   ExportLog,
+  FileItem,
+  FilePermissionKey,
+  FileScope,
+  FileViewMode,
   Holiday,
   Invoice,
   Lead,
   LeaveBalance,
+  LeavePolicy,
   LeaveRequest,
   LeaveType,
+  SpecialWorkDay,
   MarketingSpend,
   Project,
   ProjectFile,
@@ -48,8 +55,14 @@ import type {
   TaskActivityEvent,
   TaskComment,
   TaskFile,
+  TaskPermissionKey,
+  TaskPriority,
   TaskRevision,
+  TaskStatus,
+  TasksViewMode,
   Transaction,
+  UserFilePermissions,
+  UserTaskPermissions,
 } from "@/types"
 import type { StorageEstimate } from "./storage"
 import type { Team } from "./types"
@@ -66,19 +79,28 @@ export interface StoreContextValue {
   leads: Lead[]
   signups: SignUp[]
   signUps: SignUp[]
+  briefs: BriefRecord[]
   invoices: Invoice[]
   transactions: Transaction[]
   marketingSpendings: MarketingSpend[]
   marketingSpends: MarketingSpend[]
   projects: Project[]
   tasks: Task[]
+  tasksViewMode: TasksViewMode
+  userTaskPermissions: Record<string, UserTaskPermissions>
+  files: FileItem[]
+  filesViewMode: FileViewMode
+  activeFileUserId: string
+  userFilePermissions: Record<string, UserFilePermissions>
   chatThreads: ChatThread[]
   notifications: AppNotification[]
   attendanceRecords: AttendanceRecord[]
   leaveRequests: LeaveRequest[]
   leaveTypes: LeaveType[]
   leaveBalances: LeaveBalance[]
+  leavePolicies: LeavePolicy[]
   shiftSchedules: ShiftSchedule[]
+  specialWorkDays: SpecialWorkDay[]
   holidays: Holiday[]
   exportLogs: ExportLog[]
 
@@ -161,6 +183,14 @@ export interface StoreContextValue {
   deleteLead: (id: string) => DeletionCheckResult
 
   createSignUp: (signup: Omit<SignUp, "id" | "createdAt"> & { id?: string; createdAt?: string }) => SignUp
+  createBrief: (
+    brief: Omit<BriefRecord, "id" | "code" | "createdAt"> & {
+      id?: string
+      code?: string
+      createdAt?: string
+    }
+  ) => BriefRecord
+  deleteBrief: (id: string) => void
   updateSignUp: (id: string, updates: Partial<SignUp>) => void
   deleteSignUp: (id: string) => DeletionCheckResult
   convertSignUpToLead: (
@@ -292,12 +322,19 @@ export interface StoreContextValue {
     authorId?: string,
     options?: {
       authorName?: string
+      parentId?: string
+      richContent?: Record<string, unknown>
       mentions?: string[]
       attachments?: AttachmentFile[]
       isQaRelated?: boolean
     }
   ) => void
-  editTaskComment: (taskId: string, commentId: string, content: string) => void
+  editTaskComment: (
+    taskId: string,
+    commentId: string,
+    content: string,
+    richContent?: Record<string, unknown>
+  ) => void
   deleteTaskComment: (taskId: string, commentId: string) => void
   toggleCommentResolved: (taskId: string, commentId: string, actorName?: string) => void
   addTaskEvidence: (
@@ -330,11 +367,33 @@ export interface StoreContextValue {
     threadId: string,
     content: string,
     senderId?: string,
-    attachment?: string
+    attachment?: string,
+    options?: {
+      richContent?: Record<string, unknown>
+      replyToId?: string
+      replyToAuthor?: string
+      replyToPreview?: string
+      attachments?: { id: string; name: string; size?: string }[]
+    }
   ) => ChatMessage | null
-  editMessage: (threadId: string, messageId: string, content: string) => void
+  editMessage: (
+    threadId: string,
+    messageId: string,
+    content: string,
+    richContent?: Record<string, unknown>
+  ) => void
+  deleteMessage: (threadId: string, messageId: string) => void
+  toggleMessageReaction: (
+    threadId: string,
+    messageId: string,
+    emoji: string,
+    userId: string
+  ) => void
+  togglePinMessage: (threadId: string, messageId: string) => void
   deleteChatThread: (threadId: string) => void
   markThreadRead: (threadId: string) => void
+  togglePinThread: (threadId: string) => void
+  toggleMuteThread: (threadId: string) => void
 
   addNotification: (
     notif: Omit<AppNotification, "id" | "timestamp" | "read"> & { id?: string; timestamp?: string }
@@ -373,6 +432,14 @@ export interface StoreContextValue {
   updateLeaveBalance: (id: string, updates: Partial<LeaveBalance>) => void
   deleteLeaveBalance: (id: string) => void
 
+  createLeavePolicy: (lp: Omit<LeavePolicy, "id"> & { id?: string }) => LeavePolicy
+  updateLeavePolicy: (id: string, updates: Partial<LeavePolicy>) => void
+  deleteLeavePolicy: (id: string) => void
+
+  createSpecialWorkDay: (swd: Omit<SpecialWorkDay, "id"> & { id?: string }) => SpecialWorkDay
+  updateSpecialWorkDay: (id: string, updates: Partial<SpecialWorkDay>) => void
+  deleteSpecialWorkDay: (id: string) => void
+
   createShiftSchedule: (s: Omit<ShiftSchedule, "id"> & { id?: string }) => ShiftSchedule
   updateShiftSchedule: (id: string, updates: Partial<ShiftSchedule>) => void
   deleteShiftSchedule: (id: string) => DeletionCheckResult
@@ -385,6 +452,49 @@ export interface StoreContextValue {
     log: Omit<ExportLog, "id" | "requestedAt"> & { id?: string; requestedAt?: string }
   ) => ExportLog
   deleteExportLog: (id: string) => void
+
+  // File Management
+  addFiles: (items: FileItem[]) => void
+  renameFile: (id: string, name: string) => void
+  moveFile: (
+    id: string,
+    scope: FileScope,
+    scopeId: string,
+    meta?: { taskId?: string; projectId?: string; clientId?: string }
+  ) => void
+  deleteFiles: (ids: string[]) => void
+  setVisibility: (ids: string[], clientVisible: boolean) => void
+  setFilesViewMode: (mode: FileViewMode) => void
+  setActiveFileUserId: (userId: string) => void
+  setUserFilePermission: (
+    userId: string,
+    key: FilePermissionKey,
+    allowed: boolean
+  ) => void
+  setAllUserFilePermissions: (
+    userId: string,
+    permissions: UserFilePermissions
+  ) => void
+
+  // Task Bulk & Permission Management
+  deleteTasks: (ids: string[]) => void
+  bulkUpdateTaskStatus: (
+    ids: string[],
+    status: TaskStatus,
+    actorName?: string
+  ) => void
+  bulkUpdateTaskPriority: (ids: string[], priority: TaskPriority) => void
+  bulkAssignTasks: (ids: string[], assigneeIds: string[]) => void
+  setTasksViewMode: (mode: TasksViewMode) => void
+  setUserTaskPermission: (
+    userId: string,
+    key: TaskPermissionKey,
+    allowed: boolean
+  ) => void
+  setAllUserTaskPermissions: (
+    userId: string,
+    permissions: UserTaskPermissions
+  ) => void
 
   // Management
   loadDemoData: () => void
@@ -427,19 +537,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       leads: store.leads,
       signups: store.signups,
       signUps: store.signups,
+      briefs: store.briefs,
       invoices: store.invoices,
       transactions: store.transactions,
       marketingSpendings: store.marketingSpendings,
       marketingSpends: store.marketingSpendings,
       projects: store.projects,
       tasks: store.tasks,
+      tasksViewMode: store.tasksViewMode,
+      userTaskPermissions: store.userTaskPermissions,
+      files: store.files,
+      filesViewMode: store.filesViewMode,
+      activeFileUserId: store.activeFileUserId,
+      userFilePermissions: store.userFilePermissions,
       chatThreads: store.chatThreads,
       notifications: store.notifications,
       attendanceRecords: store.attendanceRecords,
       leaveRequests: store.leaveRequests,
       leaveTypes: store.leaveTypes,
       leaveBalances: store.leaveBalances,
+      leavePolicies: store.leavePolicies,
       shiftSchedules: store.shiftSchedules,
+      specialWorkDays: store.specialWorkDays,
       holidays: store.holidays,
       exportLogs: store.exportLogs,
 
@@ -493,6 +612,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteLead: storeManager.deleteLead.bind(storeManager),
 
       createSignUp: storeManager.createSignUp.bind(storeManager),
+      createBrief: storeManager.createBrief.bind(storeManager),
+      deleteBrief: storeManager.deleteBrief.bind(storeManager),
       updateSignUp: storeManager.updateSignUp.bind(storeManager),
       deleteSignUp: storeManager.deleteSignUp.bind(storeManager),
       convertSignUpToLead: storeManager.convertSignUpToLead.bind(storeManager),
@@ -539,8 +660,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createChatThread: storeManager.createChatThread.bind(storeManager),
       sendMessage: storeManager.sendMessage.bind(storeManager),
       editMessage: storeManager.editMessage.bind(storeManager),
+      deleteMessage: storeManager.deleteMessage.bind(storeManager),
+      toggleMessageReaction: storeManager.toggleMessageReaction.bind(storeManager),
+      togglePinMessage: storeManager.togglePinMessage.bind(storeManager),
       deleteChatThread: storeManager.deleteChatThread.bind(storeManager),
       markThreadRead: storeManager.markThreadRead.bind(storeManager),
+      togglePinThread: storeManager.togglePinThread.bind(storeManager),
+      toggleMuteThread: storeManager.toggleMuteThread.bind(storeManager),
 
       addNotification: storeManager.addNotification.bind(storeManager),
       markNotificationRead: storeManager.markNotificationRead.bind(storeManager),
@@ -564,6 +690,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateLeaveBalance: storeManager.updateLeaveBalance.bind(storeManager),
       deleteLeaveBalance: storeManager.deleteLeaveBalance.bind(storeManager),
 
+      createLeavePolicy: storeManager.createLeavePolicy.bind(storeManager),
+      updateLeavePolicy: storeManager.updateLeavePolicy.bind(storeManager),
+      deleteLeavePolicy: storeManager.deleteLeavePolicy.bind(storeManager),
+
+      createSpecialWorkDay: storeManager.createSpecialWorkDay.bind(storeManager),
+      updateSpecialWorkDay: storeManager.updateSpecialWorkDay.bind(storeManager),
+      deleteSpecialWorkDay: storeManager.deleteSpecialWorkDay.bind(storeManager),
+
       createShiftSchedule: storeManager.createShiftSchedule.bind(storeManager),
       updateShiftSchedule: storeManager.updateShiftSchedule.bind(storeManager),
       deleteShiftSchedule: storeManager.deleteShiftSchedule.bind(storeManager),
@@ -574,6 +708,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
       createExportLog: storeManager.createExportLog.bind(storeManager),
       deleteExportLog: storeManager.deleteExportLog.bind(storeManager),
+
+      addFiles: storeManager.addFiles.bind(storeManager),
+      renameFile: storeManager.renameFile.bind(storeManager),
+      moveFile: storeManager.moveFile.bind(storeManager),
+      deleteFiles: storeManager.deleteFiles.bind(storeManager),
+      setVisibility: storeManager.setVisibility.bind(storeManager),
+      setFilesViewMode: storeManager.setFilesViewMode.bind(storeManager),
+      setActiveFileUserId: storeManager.setActiveFileUserId.bind(storeManager),
+      setUserFilePermission: storeManager.setUserFilePermission.bind(storeManager),
+      setAllUserFilePermissions:
+        storeManager.setAllUserFilePermissions.bind(storeManager),
+
+      deleteTasks: storeManager.deleteTasks.bind(storeManager),
+      bulkUpdateTaskStatus:
+        storeManager.bulkUpdateTaskStatus.bind(storeManager),
+      bulkUpdateTaskPriority:
+        storeManager.bulkUpdateTaskPriority.bind(storeManager),
+      bulkAssignTasks: storeManager.bulkAssignTasks.bind(storeManager),
+      setTasksViewMode: storeManager.setTasksViewMode.bind(storeManager),
+      setUserTaskPermission:
+        storeManager.setUserTaskPermission.bind(storeManager),
+      setAllUserTaskPermissions:
+        storeManager.setAllUserTaskPermissions.bind(storeManager),
 
       loadDemoData: storeManager.loadDemoData.bind(storeManager),
       clearAllData: storeManager.clearAllData.bind(storeManager),

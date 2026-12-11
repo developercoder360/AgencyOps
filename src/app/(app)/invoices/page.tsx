@@ -1,5 +1,7 @@
 "use client"
 
+import { DatePicker } from "@/components/ui/date-picker"
+
 import * as React from "react"
 import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -351,7 +353,7 @@ export default function InvoicesPage() {
         ? `${window.location.origin}/invoice/${invoice.id}`
         : `/invoice/${invoice.id}`
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(url).catch(() => {})
+      navigator.clipboard.writeText(url).catch(() => { })
     }
     toast.success(`Copied payment link for ${invoice.invoiceNumber}`)
   }
@@ -1616,7 +1618,17 @@ function InvoiceForm({
 
         <div className="space-y-1.5">
           <Label htmlFor="inv-due">Due Date</Label>
-          <Input id="inv-due" type="date" {...form.register("dueDate")} />
+          <Controller
+            control={form.control}
+            name="dueDate"
+            render={({ field }) => (
+              <DatePicker
+                id="inv-due"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            )}
+          />
         </div>
       </div>
 

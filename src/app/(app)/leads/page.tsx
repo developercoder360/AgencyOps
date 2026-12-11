@@ -290,7 +290,7 @@ export default function LeadsPage() {
         header: "Assigned",
         cell: ({ row }) => {
           const staff = users.filter((u) =>
-            row.original.assignedStaffIds.includes(u.id)
+            (row.original.assignedStaffIds ?? []).includes(u.id)
           )
           return staff.length > 0 ? (
             <AvatarGroup people={staff} max={3} />

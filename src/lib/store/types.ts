@@ -2,17 +2,22 @@ import type {
   AppNotification,
   AttendanceRecord,
   Brand,
+  BriefRecord,
   City,
   CurrencyCode,
   Department,
   ExportLog,
+  FileItem,
+  FileViewMode,
   Holiday,
   Invoice,
   Lead,
   LeadSource,
   LeaveBalance,
+  LeavePolicy,
   LeaveRequest,
   LeaveType,
+  SpecialWorkDay,
   MarketingSpend,
   ModulePermissions,
   PaymentGateway,
@@ -23,8 +28,12 @@ import type {
   SignUp,
   StaffUser,
   Task,
+  TaskPermissionKey,
+  TasksViewMode,
   ChatThread,
   Transaction,
+  UserFilePermissions,
+  UserTaskPermissions,
 } from "@/types"
 
 export interface StoreData {
@@ -36,18 +45,27 @@ export interface StoreData {
   users: StaffUser[]
   leads: Lead[]
   signups: SignUp[]
+  briefs: BriefRecord[]
   invoices: Invoice[]
   transactions: Transaction[]
   marketingSpendings: MarketingSpend[]
   projects: Project[]
   tasks: Task[]
+  tasksViewMode: TasksViewMode
+  userTaskPermissions: Record<string, UserTaskPermissions>
+  files: FileItem[]
+  filesViewMode: FileViewMode
+  activeFileUserId: string
+  userFilePermissions: Record<string, UserFilePermissions>
   chatThreads: ChatThread[]
   notifications: AppNotification[]
   attendanceRecords: AttendanceRecord[]
   leaveRequests: LeaveRequest[]
   leaveTypes: LeaveType[]
   leaveBalances: LeaveBalance[]
+  leavePolicies: LeavePolicy[]
   shiftSchedules: ShiftSchedule[]
+  specialWorkDays: SpecialWorkDay[]
   holidays: Holiday[]
   exportLogs: ExportLog[]
 }
@@ -67,7 +85,7 @@ export interface Team {
 }
 
 export const STORE_STORAGE_KEY = "agencyops:data:v1"
-export const STORE_VERSION = 6
+export const STORE_VERSION = 7
 
 export const REFERENCE_CURRENCIES: CurrencyCode[] = ["USD", "GBP", "CAD", "AED"]
 
@@ -275,11 +293,18 @@ export function createInitialEmptyData(): StoreData {
     users: [DEFAULT_ADMIN_USER],
     leads: [],
     signups: [],
+    briefs: [],
     invoices: [],
     transactions: [],
     marketingSpendings: [],
     projects: [],
     tasks: [],
+    tasksViewMode: "board",
+    userTaskPermissions: {},
+    files: [],
+    filesViewMode: "grid",
+    activeFileUserId: DEFAULT_ADMIN_USER.id,
+    userFilePermissions: {},
     chatThreads: [],
     notifications: [],
     attendanceRecords: [],
@@ -300,7 +325,9 @@ export function createInitialEmptyData(): StoreData {
         carryForward: 0,
       },
     ],
+    leavePolicies: [],
     shiftSchedules: [...DEFAULT_SHIFTS],
+    specialWorkDays: [],
     holidays: [],
     exportLogs: [],
   }

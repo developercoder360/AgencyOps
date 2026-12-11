@@ -21,7 +21,8 @@ import {
   type StoreData,
   type Team,
 } from "./types"
-import { sanitizeDoc } from "@/components/ui/rich-text-editor"
+import { sanitizeDoc } from "@/components/rich-text/utils"
+import { getDemoDataset } from "@/demo-data"
 
 export interface StorageEstimate {
   usedBytes: number
@@ -154,6 +155,14 @@ export function migrateTask(rawTask: unknown): Task {
     delete rawT.loggedHours
     delete rawT.trackedSeconds
   }
+
+  // Ensure required array fields are present
+  if (!Array.isArray(task.assigneeIds)) task.assigneeIds = []
+  if (!Array.isArray(task.revisions)) task.revisions = []
+  if (!Array.isArray(task.comments)) task.comments = []
+  if (!Array.isArray(task.evidenceFiles)) task.evidenceFiles = []
+  if (!Array.isArray(task.qaHistory)) task.qaHistory = []
+  if (!Array.isArray(task.redFlaggedUserIds)) task.redFlaggedUserIds = []
 
   // Ensure clientId and leadId default to null
   if (task.clientId === undefined) {
@@ -371,12 +380,18 @@ export function loadStoredData(): StoreData {
   try {
     const raw = window.localStorage.getItem(STORE_STORAGE_KEY)
     if (!raw) {
-      return createInitialEmptyData()
+      const demo = getDemoDataset()
+      demo.version = STORE_VERSION
+      saveStoredData(demo)
+      return demo
     }
 
     const parsed = JSON.parse(raw) as Partial<StoreData>
-    if (!parsed || typeof parsed !== "object") {
-      return createInitialEmptyData()
+    if (!parsed || typeof parsed !== "object" || (!parsed.projects?.length && !parsed.brands?.length)) {
+      const demo = getDemoDataset()
+      demo.version = STORE_VERSION
+      saveStoredData(demo)
+      return demo
     }
 
     // Ensure all required array fields are present
@@ -414,7 +429,7 @@ export function loadStoredData(): StoreData {
       ? parsed.departments
       : base.departments
 
-    // Derive missing departments from legacy teams if upgrading from < v6
+    // Derive missing departments from legacy teams if upgrading from older schema
     const deptByName = new Map<string, Department>()
     for (const d of rawDepartments) {
       deptByName.set(d.name.toLowerCase(), d)
@@ -460,18 +475,42 @@ export function loadStoredData(): StoreData {
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
       leads: migratedLeads,
       signups: migratedSignUps,
+      briefs: Array.isArray(parsed.briefs) && parsed.briefs.length > 0 ? parsed.briefs : getDemoDataset().briefs,
       invoices: migratedInvoices,
       transactions: migratedTransactions,
       marketingSpendings: Array.isArray(parsed.marketingSpendings) ? parsed.marketingSpendings : base.marketingSpendings,
       projects: migratedProjects,
       tasks: migratedTasks,
+      tasksViewMode:
+        parsed.tasksViewMode === "list" || parsed.tasksViewMode === "table"
+          ? parsed.tasksViewMode
+          : "board",
+      userTaskPermissions:
+        parsed.userTaskPermissions &&
+        typeof parsed.userTaskPermissions === "object"
+          ? parsed.userTaskPermissions
+          : base.userTaskPermissions,
+      files: Array.isArray(parsed.files) ? parsed.files : base.files,
+      filesViewMode: parsed.filesViewMode === "list" ? "list" : "grid",
+      activeFileUserId:
+        typeof parsed.activeFileUserId === "string" && parsed.activeFileUserId
+          ? parsed.activeFileUserId
+          : Array.isArray(parsed.users) && parsed.users[0]?.id
+            ? parsed.users[0].id
+            : base.activeFileUserId,
+      userFilePermissions:
+        parsed.userFilePermissions && typeof parsed.userFilePermissions === "object"
+          ? parsed.userFilePermissions
+          : base.userFilePermissions,
       chatThreads: Array.isArray(parsed.chatThreads) ? parsed.chatThreads : base.chatThreads,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : base.notifications,
       attendanceRecords: Array.isArray(parsed.attendanceRecords) ? parsed.attendanceRecords : base.attendanceRecords,
       leaveRequests: Array.isArray(parsed.leaveRequests) ? parsed.leaveRequests : base.leaveRequests,
       leaveTypes: Array.isArray(parsed.leaveTypes) ? parsed.leaveTypes : base.leaveTypes,
       leaveBalances: Array.isArray(parsed.leaveBalances) ? parsed.leaveBalances : base.leaveBalances,
+      leavePolicies: Array.isArray(parsed.leavePolicies) && parsed.leavePolicies.length > 0 ? parsed.leavePolicies : getDemoDataset().leavePolicies,
       shiftSchedules: Array.isArray(parsed.shiftSchedules) ? parsed.shiftSchedules : base.shiftSchedules,
+      specialWorkDays: Array.isArray(parsed.specialWorkDays) && parsed.specialWorkDays.length > 0 ? parsed.specialWorkDays : getDemoDataset().specialWorkDays,
       holidays: Array.isArray(parsed.holidays) ? parsed.holidays : base.holidays,
       exportLogs: Array.isArray(parsed.exportLogs) ? parsed.exportLogs : base.exportLogs,
     }

@@ -6,12 +6,15 @@ import {
   MOCK_ATTENDANCE_RECORDS,
   MOCK_HOLIDAYS,
   MOCK_LEAVE_BALANCES,
+  MOCK_LEAVE_POLICIES,
   MOCK_LEAVE_REQUESTS,
   MOCK_LEAVE_TYPES,
   MOCK_SHIFTS,
+  MOCK_SPECIAL_WORK_DAYS,
 } from "./hrm"
 import { MOCK_LEADS, MOCK_SIGNUPS } from "./leads"
 import { MOCK_MARKETING_SPENDS } from "./marketing"
+import { MOCK_BRIEFS } from "./briefs"
 import { MOCK_PROJECTS } from "./projects"
 import { MOCK_TASKS } from "./tasks"
 import { MOCK_USERS } from "./users"
@@ -76,18 +79,27 @@ export function getDemoDataset(): StoreData {
     users: JSON.parse(JSON.stringify(MOCK_USERS)),
     leads: JSON.parse(JSON.stringify(MOCK_LEADS)),
     signups: JSON.parse(JSON.stringify(MOCK_SIGNUPS)),
+    briefs: JSON.parse(JSON.stringify(MOCK_BRIEFS)),
     invoices: JSON.parse(JSON.stringify(MOCK_INVOICES)),
     transactions: JSON.parse(JSON.stringify(MOCK_TRANSACTIONS)),
     marketingSpendings: JSON.parse(JSON.stringify(MOCK_MARKETING_SPENDS)),
     projects: JSON.parse(JSON.stringify(MOCK_PROJECTS)),
     tasks: JSON.parse(JSON.stringify(MOCK_TASKS)),
+    tasksViewMode: "board",
+    userTaskPermissions: {},
+    files: [],
+    filesViewMode: "grid",
+    activeFileUserId: "usr-1",
+    userFilePermissions: {},
     chatThreads: JSON.parse(JSON.stringify(MOCK_CHAT_THREADS)),
     notifications: JSON.parse(JSON.stringify(DEMO_NOTIFICATIONS)),
     attendanceRecords: JSON.parse(JSON.stringify(MOCK_ATTENDANCE_RECORDS)),
     leaveRequests: JSON.parse(JSON.stringify(MOCK_LEAVE_REQUESTS)),
     leaveTypes: JSON.parse(JSON.stringify(MOCK_LEAVE_TYPES)),
     leaveBalances: JSON.parse(JSON.stringify(MOCK_LEAVE_BALANCES)),
+    leavePolicies: JSON.parse(JSON.stringify(MOCK_LEAVE_POLICIES)),
     shiftSchedules: JSON.parse(JSON.stringify(MOCK_SHIFTS)),
+    specialWorkDays: JSON.parse(JSON.stringify(MOCK_SPECIAL_WORK_DAYS)),
     holidays: JSON.parse(JSON.stringify(MOCK_HOLIDAYS)),
     exportLogs: JSON.parse(JSON.stringify(MOCK_EXPORT_LOGS)),
   }
@@ -100,6 +112,7 @@ export * from "./exports"
 export * from "./hrm"
 export * from "./leads"
 export * from "./marketing"
+export * from "./briefs"
 export * from "./projects"
 export * from "./seed"
 export * from "./tasks"

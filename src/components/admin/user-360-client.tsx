@@ -251,7 +251,7 @@ export function User360Client({ user }: { user: StaffUser }) {
     const approvedLeaves = leaveRequests.filter(
       (lr) =>
         lr.userId === user.id &&
-        lr.status === "Approved" &&
+        lr.status === "approved" &&
         lr.endDate >= rangeStart &&
         lr.startDate <= rangeEnd
     )
