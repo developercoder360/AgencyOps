@@ -31,7 +31,6 @@ import {
   Mail,
   Phone,
   ShieldCheck,
-  Tag,
   User,
 } from "lucide-react"
 import {
@@ -866,31 +865,6 @@ export function ProjectDetailClient({
                             <Phone className="size-3 shrink-0" />
                             <span>{matchedClient.phone}</span>
                           </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* 5. Labels & Tags */}
-                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-2">
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Tag className="size-3.5 text-primary" />
-                        <span>Labels</span>
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <StatusBadge status={project.priority} showDot={false} />
-                        <Badge variant="outline" className="text-xs">
-                          {project.brandName}
-                        </Badge>
-                        <Badge variant="secondary" className="text-xs">
-                          {project.category}
-                        </Badge>
-                        <Badge variant="outline" className="font-mono text-xs">
-                          {project.currency}
-                        </Badge>
-                        {project.budget > 50000 && (
-                          <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 text-xs">
-                            Enterprise
-                          </Badge>
                         )}
                       </div>
                     </div>

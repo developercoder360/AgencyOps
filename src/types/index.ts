@@ -426,6 +426,8 @@ export interface Project {
   progress: number
   startDate: string
   deadline: string
+  completedOn?: string
+  projectTypes?: string[]
   managerId: string
   memberIds: string[]
   description: string
