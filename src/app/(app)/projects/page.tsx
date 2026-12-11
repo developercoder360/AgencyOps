@@ -89,7 +89,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { formatUsdEquivalent } from "@/lib/currency"
 import { useStore } from "@/lib/store"
-import type { Project, ProjectStatus, Task } from "@/types"
+import { TEAM_AND_PROJECT_TYPES, type Project, type ProjectStatus, type Task } from "@/types"
 import { cn } from "cn"
 
 const PROJECT_STATUSES: ProjectStatus[] = [
@@ -100,16 +100,7 @@ const PROJECT_STATUSES: ProjectStatus[] = [
   "Overdue",
 ]
 
-const PROJECT_TYPES = [
-  "Web Design",
-  "Logo & Branding",
-  "SEO",
-  "Performance Marketing",
-  "Full Stack App",
-  "Mobile App",
-  "UI/UX Design",
-  "Content & Copywriting",
-]
+const PROJECT_TYPES = [...TEAM_AND_PROJECT_TYPES]
 
 const projectSchema = z.object({
   name: z.string().min(3, "Project name is required"),

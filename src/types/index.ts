@@ -162,6 +162,17 @@ export interface Brand {
   merchantKeys?: BrandMerchantKeys
 }
 
+export const TEAM_AND_PROJECT_TYPES = [
+  "Web Design",
+  "Logo & Branding",
+  "SEO",
+  "Performance Marketing",
+  "Full Stack App",
+  "Mobile App",
+  "UI/UX Design",
+  "Content & Copywriting",
+] as const
+
 export interface Department {
   id: string
   name: string
@@ -174,6 +185,7 @@ export interface Team {
   name: string
   departmentId: string
   department: string
+  types: string[]
   leadId: string
   leadIds: string[]
   leadName: string

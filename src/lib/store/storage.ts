@@ -436,6 +436,7 @@ export function loadStoredData(): StoreData {
     }
     const derivedDepartments: Department[] = [...rawDepartments]
     const migratedTeams: Team[] = rawTeams.map((t) => {
+      const types = Array.isArray(t.types) ? t.types : []
       const leadIds =
         Array.isArray(t.leadIds) && t.leadIds.length > 0
           ? t.leadIds
@@ -443,7 +444,7 @@ export function loadStoredData(): StoreData {
             ? [t.leadId]
             : []
       if (t.departmentId && derivedDepartments.some((d) => d.id === t.departmentId)) {
-        return { ...t, leadIds }
+        return { ...t, types, leadIds }
       }
       const deptName = (t.department || "General").trim()
       let dept = deptByName.get(deptName.toLowerCase())
@@ -460,6 +461,7 @@ export function loadStoredData(): StoreData {
       }
       return {
         ...t,
+        types,
         leadIds,
         departmentId: dept.id,
         department: dept.name,

@@ -47,10 +47,18 @@ import {
 } from "@/components/ui/sheet"
 import { useStore } from "@/lib/store"
 import { cn } from "cn"
-import type { Department, StaffUser, Team } from "@/types"
+import {
+  TEAM_AND_PROJECT_TYPES,
+  type Department,
+  type StaffUser,
+  type Team,
+} from "@/types"
+
+const TEAM_TYPES = [...TEAM_AND_PROJECT_TYPES]
 
 const teamSchema = z.object({
   name: z.string().min(2, "Team name must be at least 2 characters"),
+  types: z.array(z.string()).min(1, "Select at least one team type"),
   leadIds: z.array(z.string()),
 })
 
@@ -151,6 +159,7 @@ export function DepartmentDrawer({
 
   const [teamFormOpen, setTeamFormOpen] = React.useState(false)
   const [editingTeam, setEditingTeam] = React.useState<Team | null>(null)
+  const [typesPopoverOpen, setTypesPopoverOpen] = React.useState(false)
   const [leadsPopoverOpen, setLeadsPopoverOpen] = React.useState(false)
   const [deleteTeamTarget, setDeleteTeamTarget] = React.useState<Team | null>(null)
 
@@ -173,6 +182,7 @@ export function DepartmentDrawer({
     resolver: zodResolver(teamSchema),
     defaultValues: {
       name: "",
+      types: [TEAM_TYPES[0]],
       leadIds: [],
     },
   })
@@ -189,6 +199,7 @@ export function DepartmentDrawer({
     setEditingTeam(null)
     form.reset({
       name: "",
+      types: [TEAM_TYPES[0]],
       leadIds: [],
     })
     setTeamFormOpen(true)
@@ -207,6 +218,7 @@ export function DepartmentDrawer({
     ).filter((id) => memberSet.has(id) && !headSet.has(id))
     form.reset({
       name: team.name,
+      types: team.types && team.types.length > 0 ? team.types : [TEAM_TYPES[0]],
       leadIds: existingLeadIds,
     })
     setTeamFormOpen(true)
@@ -236,6 +248,7 @@ export function DepartmentDrawer({
 
       updateTeam(editingTeam.id, {
         name: values.name.trim(),
+        types: values.types,
         departmentId: department.id,
         department: department.name,
         leadId: validLeadIds[0] ?? "",
@@ -246,6 +259,7 @@ export function DepartmentDrawer({
     } else {
       const created = createTeam({
         name: values.name.trim(),
+        types: values.types,
         departmentId: department.id,
         department: department.name,
         leadId: "",
@@ -535,6 +549,111 @@ export function DepartmentDrawer({
                           )}
                         </div>
                       </div>
+                      <div className="space-y-1.5">
+                        <Label>Team Type (1 or more required)</Label>
+                        <Controller
+                          control={form.control}
+                          name="types"
+                          render={({ field }) => {
+                            function toggleType(typeName: string) {
+                              const exists = field.value.includes(typeName)
+                              const next = exists
+                                ? field.value.filter((t) => t !== typeName)
+                                : [...field.value, typeName]
+                              field.onChange(next)
+                            }
+
+                            return (
+                              <div className="space-y-2">
+                                <Popover
+                                  open={typesPopoverOpen}
+                                  onOpenChange={setTypesPopoverOpen}
+                                >
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      role="combobox"
+                                      aria-expanded={typesPopoverOpen}
+                                      className="w-full justify-between font-normal"
+                                    >
+                                      <span className="truncate">
+                                        {field.value.length === 0
+                                          ? "Select team type(s)..."
+                                          : `${field.value.length} selected`}
+                                      </span>
+                                      <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent
+                                    align="start"
+                                    className="w-72 p-0"
+                                  >
+                                    <Command>
+                                      <CommandInput placeholder="Search team types..." />
+                                      <CommandList>
+                                        <CommandEmpty>
+                                          No type found.
+                                        </CommandEmpty>
+                                        <CommandGroup>
+                                          {TEAM_TYPES.map((typeName) => {
+                                            const checked =
+                                              field.value.includes(typeName)
+                                            return (
+                                              <CommandItem
+                                                key={typeName}
+                                                value={typeName}
+                                                onSelect={() =>
+                                                  toggleType(typeName)
+                                                }
+                                              >
+                                                <Checkbox
+                                                  checked={checked}
+                                                  className="pointer-events-none"
+                                                />
+                                                <span className="text-sm">
+                                                  {typeName}
+                                                </span>
+                                              </CommandItem>
+                                            )
+                                          })}
+                                        </CommandGroup>
+                                      </CommandList>
+                                    </Command>
+                                  </PopoverContent>
+                                </Popover>
+
+                                {field.value.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {field.value.map((typeName) => (
+                                      <Badge
+                                        key={typeName}
+                                        variant="secondary"
+                                        className="gap-1 pr-1 text-[11px]"
+                                      >
+                                        <span>{typeName}</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleType(typeName)}
+                                          className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                                          title={`Remove ${typeName}`}
+                                        >
+                                          <X className="size-2.5" />
+                                        </button>
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          }}
+                        />
+                        {form.formState.errors.types && (
+                          <p className="text-xs text-destructive">
+                            {form.formState.errors.types.message}
+                          </p>
+                        )}
+                      </div>
                       <div className="flex items-center justify-end gap-2 pt-1">
                         <Button
                           type="button"
@@ -606,9 +725,20 @@ export function DepartmentDrawer({
                             {/* Team Header */}
                             <div className="flex items-start justify-between gap-3">
                               <div className="space-y-2">
-                                <h4 className="font-semibold text-sm">
-                                  {team.name}
-                                </h4>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h4 className="font-semibold text-sm">
+                                    {team.name}
+                                  </h4>
+                                  {team.types?.map((typeName) => (
+                                    <Badge
+                                      key={typeName}
+                                      variant="outline"
+                                      className="text-[10px]"
+                                    >
+                                      {typeName}
+                                    </Badge>
+                                  ))}
+                                </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-xs text-muted-foreground">
                                     Team Lead:

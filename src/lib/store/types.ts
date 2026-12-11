@@ -75,6 +75,7 @@ export interface Team {
   name: string
   departmentId: string
   department: string
+  types: string[]
   leadId: string
   leadIds: string[]
   leadName: string
