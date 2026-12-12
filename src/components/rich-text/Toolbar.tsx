@@ -131,11 +131,15 @@ function getDefaultItems(variant: RichTextVariant): Set<ToolbarItemKey> {
       "underline",
       "strike",
       "code",
+      "clearFormat",
       "bulletList",
       "orderedList",
       "link",
       "emoji",
       "mention",
+      "spellcheck",
+      "fullscreen",
+      "shortcuts",
       ...(variant === "comment" ? (["attachment"] as const) : []),
     ])
   }
@@ -883,196 +887,231 @@ export function Toolbar({
             </TBtn>
           ) : null}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label="More formatting and tools"
-                title="More tools"
-              >
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              {has("subscript") ? (
-                <DropdownMenuItem
-                  onClick={() => editor.chain().focus().toggleSubscript().run()}
+          {has("subscript") ||
+          has("superscript") ||
+          has("indent") ||
+          has("textTransform") ||
+          has("clearFormat") ||
+          has("callout") ||
+          has("details") ||
+          has("math") ||
+          has("date") ||
+          has("horizontalRule") ||
+          has("spellcheck") ||
+          has("direction") ||
+          has("shortcuts") ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="More formatting and tools"
+                  title="More tools"
                 >
-                  <SubscriptIcon className="size-3.5" />
-                  Subscript
-                </DropdownMenuItem>
-              ) : null}
-              {has("superscript") ? (
-                <DropdownMenuItem
-                  onClick={() => editor.chain().focus().toggleSuperscript().run()}
-                >
-                  <SuperscriptIcon className="size-3.5" />
-                  Superscript
-                </DropdownMenuItem>
-              ) : null}
-              {has("indent") ? (
-                <>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {has("subscript") ? (
                   <DropdownMenuItem
-                    onClick={() => editor.chain().focus().indent().run()}
+                    onClick={() => editor.chain().focus().toggleSubscript().run()}
                   >
-                    <IndentIncrease className="size-3.5" />
-                    Indent
+                    <SubscriptIcon className="size-3.5" />
+                    Subscript
                   </DropdownMenuItem>
+                ) : null}
+                {has("superscript") ? (
                   <DropdownMenuItem
-                    onClick={() => editor.chain().focus().outdent().run()}
+                    onClick={() => editor.chain().focus().toggleSuperscript().run()}
                   >
-                    <IndentDecrease className="size-3.5" />
-                    Outdent
+                    <SuperscriptIcon className="size-3.5" />
+                    Superscript
                   </DropdownMenuItem>
-                </>
-              ) : null}
-              {has("textTransform") ? (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <CaseSensitive className="size-3.5" />
-                    Text Transform
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
+                ) : null}
+                {has("indent") ? (
+                  <>
                     <DropdownMenuItem
-                      onClick={() => transformSelectedText("upper")}
+                      onClick={() => editor.chain().focus().indent().run()}
                     >
-                      UPPERCASE
+                      <IndentIncrease className="size-3.5" />
+                      Indent
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      onClick={() => transformSelectedText("lower")}
+                      onClick={() => editor.chain().focus().outdent().run()}
                     >
-                      lowercase
+                      <IndentDecrease className="size-3.5" />
+                      Outdent
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => transformSelectedText("cap")}
-                    >
-                      Capitalize Words
-                    </DropdownMenuItem>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ) : null}
-              {has("clearFormat") ? (
-                <DropdownMenuItem
-                  onClick={() =>
-                    editor.chain().focus().unsetAllMarks().clearNodes().run()
-                  }
-                >
-                  <Eraser className="size-3.5" />
-                  Clear Formatting
-                </DropdownMenuItem>
-              ) : null}
+                  </>
+                ) : null}
+                {has("textTransform") ? (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <CaseSensitive className="size-3.5" />
+                      Text Transform
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuItem
+                        onClick={() => transformSelectedText("upper")}
+                      >
+                        UPPERCASE
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => transformSelectedText("lower")}
+                      >
+                        lowercase
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => transformSelectedText("cap")}
+                      >
+                        Capitalize Words
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ) : null}
+                {has("clearFormat") ? (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      editor.chain().focus().unsetAllMarks().clearNodes().run()
+                    }
+                  >
+                    <Eraser className="size-3.5" />
+                    Clear Formatting
+                  </DropdownMenuItem>
+                ) : null}
 
-              {(has("callout") ||
-                has("details") ||
-                has("math") ||
-                has("date") ||
-                has("horizontalRule")) ? (
-                <>
-                  <DropdownMenuSeparator />
-                  {has("horizontalRule") ? (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        editor.chain().focus().setHorizontalRule().run()
-                      }
-                    >
-                      <Minus className="size-3.5" />
-                      Divider Line
-                    </DropdownMenuItem>
-                  ) : null}
-                  {has("callout") ? (
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <Info className="size-3.5" />
-                        Callout Block
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            editor.chain().focus().setCallout("info").run()
-                          }
-                        >
-                          Info Callout
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            editor.chain().focus().setCallout("success").run()
-                          }
-                        >
-                          Success Callout
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            editor.chain().focus().setCallout("warning").run()
-                          }
-                        >
-                          Warning Callout
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            editor.chain().focus().setCallout("danger").run()
-                          }
-                        >
-                          Danger Callout
-                        </DropdownMenuItem>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  ) : null}
-                  {has("details") ? (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        editor.chain().focus().insertDetailsBlock().run()
-                      }
-                    >
-                      <ChevronRightSquare className="size-3.5" />
-                      Collapsible Toggle
-                    </DropdownMenuItem>
-                  ) : null}
-                  {has("math") ? (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        editor.chain().focus().insertMath("E = mc^2").run()
-                      }
-                    >
-                      <Sigma className="size-3.5" />
-                      Math Formula (LaTeX)
-                    </DropdownMenuItem>
-                  ) : null}
-                  {has("date") ? (
-                    <DropdownMenuItem
-                      onClick={() =>
-                        editor.chain().focus().insertDateChip().run()
-                      }
-                    >
-                      <Calendar className="size-3.5" />
-                      Insert Date Chip
-                    </DropdownMenuItem>
-                  ) : null}
-                </>
-              ) : null}
+                {(has("callout") ||
+                  has("details") ||
+                  has("math") ||
+                  has("date") ||
+                  has("horizontalRule")) ? (
+                  <>
+                    {(has("subscript") ||
+                      has("superscript") ||
+                      has("indent") ||
+                      has("textTransform") ||
+                      has("clearFormat")) ? (
+                      <DropdownMenuSeparator />
+                    ) : null}
+                    {has("horizontalRule") ? (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          editor.chain().focus().setHorizontalRule().run()
+                        }
+                      >
+                        <Minus className="size-3.5" />
+                        Divider Line
+                      </DropdownMenuItem>
+                    ) : null}
+                    {has("callout") ? (
+                      <DropdownMenuSub>
+                        <DropdownMenuSubTrigger>
+                          <Info className="size-3.5" />
+                          Callout Block
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              editor.chain().focus().setCallout("info").run()
+                            }
+                          >
+                            Info Callout
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              editor.chain().focus().setCallout("success").run()
+                            }
+                          >
+                            Success Callout
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              editor.chain().focus().setCallout("warning").run()
+                            }
+                          >
+                            Warning Callout
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              editor.chain().focus().setCallout("danger").run()
+                            }
+                          >
+                            Danger Callout
+                          </DropdownMenuItem>
+                        </DropdownMenuSubContent>
+                      </DropdownMenuSub>
+                    ) : null}
+                    {has("details") ? (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          editor.chain().focus().insertDetailsBlock().run()
+                        }
+                      >
+                        <ChevronRightSquare className="size-3.5" />
+                        Collapsible Toggle
+                      </DropdownMenuItem>
+                    ) : null}
+                    {has("math") ? (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          editor.chain().focus().insertMath("E = mc^2").run()
+                        }
+                      >
+                        <Sigma className="size-3.5" />
+                        Math Formula (LaTeX)
+                      </DropdownMenuItem>
+                    ) : null}
+                    {has("date") ? (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          editor.chain().focus().insertDateChip().run()
+                        }
+                      >
+                        <Calendar className="size-3.5" />
+                        Insert Date Chip
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
+                ) : null}
 
-              <DropdownMenuSeparator />
-              {has("spellcheck") ? (
-                <DropdownMenuItem onClick={onToggleSpellCheck}>
-                  <SpellCheck className="size-3.5" />
-                  Spellcheck: {spellCheck ? "On" : "Off"}
-                </DropdownMenuItem>
-              ) : null}
-              {has("direction") ? (
-                <DropdownMenuItem onClick={onToggleDir}>
-                  <Languages className="size-3.5" />
-                  Direction: {dir.toUpperCase()}
-                </DropdownMenuItem>
-              ) : null}
-              {has("shortcuts") ? (
-                <DropdownMenuItem onClick={onOpenShortcuts}>
-                  <Keyboard className="size-3.5" />
-                  Keyboard Shortcuts
-                </DropdownMenuItem>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {(has("spellcheck") || has("direction") || has("shortcuts")) ? (
+                  <>
+                    {(has("subscript") ||
+                      has("superscript") ||
+                      has("indent") ||
+                      has("textTransform") ||
+                      has("clearFormat") ||
+                      has("callout") ||
+                      has("details") ||
+                      has("math") ||
+                      has("date") ||
+                      has("horizontalRule")) ? (
+                      <DropdownMenuSeparator />
+                    ) : null}
+                    {has("spellcheck") ? (
+                      <DropdownMenuItem onClick={onToggleSpellCheck}>
+                        <SpellCheck className="size-3.5" />
+                        Spellcheck: {spellCheck ? "On" : "Off"}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {has("direction") ? (
+                      <DropdownMenuItem onClick={onToggleDir}>
+                        <Languages className="size-3.5" />
+                        Direction: {dir.toUpperCase()}
+                      </DropdownMenuItem>
+                    ) : null}
+                    {has("shortcuts") ? (
+                      <DropdownMenuItem onClick={onOpenShortcuts}>
+                        <Keyboard className="size-3.5" />
+                        Keyboard Shortcuts
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
         </div>
       ) : null}
     </div>

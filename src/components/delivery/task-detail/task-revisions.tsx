@@ -45,7 +45,7 @@ import {
 } from "@/components/ui/popover"
 import { Calendar as CalendarPicker } from "@/components/ui/calendar"
 import { ConfirmDeleteDialog } from "@/components/shared"
-import { RichTextEditorSkeleton, EMPTY_DOC } from "@/components/ui/rich-text-editor"
+import { RichTextEditorSkeleton, RichTextViewer, EMPTY_DOC } from "@/components/ui/rich-text-editor"
 import type { TaskRolePermissions } from "@/lib/permissions"
 import type {
   Role,
@@ -606,18 +606,40 @@ export function TaskRevisions({
                       </div>
                     </div>
 
-                    {/* Details (Read-only) */}
+                    {/* Details Rich Text Editor / Viewer */}
                     <div className="space-y-1">
                       <div className="text-[11px] font-medium text-muted-foreground">
                         Change Details
                       </div>
-                      <RichTextEditor
-                        value={rev.details}
-                        readOnly
-                        placeholder="No details provided."
-                        onChange={() => {}}
-                        minHeight="60px"
-                      />
+                      {permissions.canEditRevision ? (
+                        <div className="rounded-lg bg-background">
+                          <RichTextEditor
+                            value={rev.details}
+                            format="json"
+                            variant="full"
+                            placeholder="Specific feedback or rework instructions..."
+                            onChange={(doc) =>
+                              onUpdateRevision(rev.id, {
+                                details: doc as Record<string, unknown>,
+                              })
+                            }
+                            mentionItems={users.map((u) => ({
+                              id: u.id,
+                              name: u.name,
+                              avatarInitials: u.avatarInitials,
+                              avatarColor: u.avatarColor,
+                            }))}
+                            minHeight="84px"
+                          />
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-border/60 bg-background/70 p-2.5">
+                          <RichTextViewer
+                            value={rev.details}
+                            emptyFallback="No details provided."
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* Reference Attachments (Read-only) */}
@@ -930,9 +952,17 @@ export function TaskRevisions({
                   render={({ field }) => (
                     <RichTextEditor
                       value={field.value}
+                      format="json"
+                      variant="full"
                       placeholder="Describe what needs to change..."
                       onChange={field.onChange}
                       onSubmit={() => form.handleSubmit(onSubmit)()}
+                      mentionItems={users.map((u) => ({
+                        id: u.id,
+                        name: u.name,
+                        avatarInitials: u.avatarInitials,
+                        avatarColor: u.avatarColor,
+                      }))}
                       minHeight="110px"
                     />
                   )}

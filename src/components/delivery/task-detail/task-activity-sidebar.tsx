@@ -1,9 +1,11 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import {
   Activity,
   AtSign,
+  Check,
   CheckCircle2,
   Circle,
   History,
@@ -17,12 +19,25 @@ import {
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Textarea } from "@/components/ui/textarea"
+import {
+  EMPTY_DOC,
+  RichTextEditorSkeleton,
+  RichTextViewer,
+  appendMentionToDoc,
+  docToPlainText,
+} from "@/components/ui/rich-text-editor"
+
+const RichTextEditor = dynamic(
+  () =>
+    import("@/components/ui/rich-text-editor").then((m) => m.RichTextEditor),
+  { ssr: false, loading: () => <RichTextEditorSkeleton /> }
+)
 import type { TaskRolePermissions } from "@/lib/permissions"
 import type {
   AttachmentFile,
@@ -50,17 +65,21 @@ interface TaskActivitySidebarProps {
   task: Task
   users: StaffUser[]
   currentActorName: string
-  currentActorInitials: string
   currentRole: Role
   permissions: TaskRolePermissions
   nowMs: number | null
   onAddComment: (payload: {
     content: string
+    richContent?: Record<string, unknown>
     mentions: string[]
     attachments: AttachmentFile[]
     isQaRelated: boolean
   }) => void
-  onEditComment: (commentId: string, content: string) => void
+  onEditComment: (
+    commentId: string,
+    content: string,
+    richContent?: Record<string, unknown>
+  ) => void
   onDeleteComment: (commentId: string) => void
   onToggleResolved: (commentId: string) => void
 }
@@ -87,7 +106,6 @@ export function TaskActivitySidebar({
   task,
   users,
   currentActorName,
-  currentActorInitials,
   currentRole,
   permissions,
   nowMs,
@@ -97,23 +115,24 @@ export function TaskActivitySidebar({
   onToggleResolved,
 }: TaskActivitySidebarProps) {
   const [filter, setFilter] = React.useState<ActivityFilter>("all")
-  const [draft, setDraft] = React.useState("")
+  const [draftDoc, setDraftDoc] =
+    React.useState<Record<string, unknown>>(EMPTY_DOC)
   const [pendingAttachments, setPendingAttachments] = React.useState<
     AttachmentFile[]
   >([])
   const [pendingMentions, setPendingMentions] = React.useState<string[]>([])
   const [mentionOpen, setMentionOpen] = React.useState(false)
   const [mentionQuery, setMentionQuery] = React.useState("")
-  const [isQaNote, setIsQaNote] = React.useState(false)
+  const [attachOpen, setAttachOpen] = React.useState(false)
+  const [attachQuery, setAttachQuery] = React.useState("")
   const [editingCommentId, setEditingCommentId] = React.useState<string | null>(
     null
   )
-  const [editDraft, setEditDraft] = React.useState("")
+  const [editDoc, setEditDoc] =
+    React.useState<Record<string, unknown>>(EMPTY_DOC)
 
   const feedScrollRef = React.useRef<HTMLDivElement | null>(null)
   const isNearBottomRef = React.useRef(true)
-  const composerRef = React.useRef<HTMLTextAreaElement | null>(null)
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   // Build unified chronological timeline (oldest → newest at bottom)
   const allItems = React.useMemo<TimelineItem[]>(() => {
@@ -189,88 +208,69 @@ export function TaskActivitySidebar({
     )
   }, [users, mentionQuery])
 
-  function handleDraftChange(next: string) {
-    setDraft(next)
-    // Detect trailing @query for live mention popup
-    const match = /(?:^|\s)@([a-zA-Z0-9_-]*)$/.exec(next)
-    if (match) {
-      setMentionQuery(match[1])
-      setMentionOpen(true)
-    } else if (mentionOpen && !next.endsWith("@")) {
-      setMentionOpen(false)
-      setMentionQuery("")
-    }
-    // Auto-grow textarea height
-    const el = composerRef.current
-    if (el) {
-      el.style.height = "auto"
-      el.style.height = `${Math.min(el.scrollHeight, 140)}px`
-    }
-  }
-
   function insertMention(user: StaffUser) {
-    const replaced = draft.replace(/(?:^|\s)@[a-zA-Z0-9_-]*$/, (match) =>
-      match.startsWith(" ") ? ` @${user.name} ` : `@${user.name} `
-    )
-    const next = replaced === draft ? `${draft}@${user.name} ` : replaced
-    setDraft(next)
+    setDraftDoc((prev) => appendMentionToDoc(prev, user.name))
     setPendingMentions((prev) =>
       prev.includes(user.id) ? prev : [...prev, user.id]
     )
     setMentionOpen(false)
     setMentionQuery("")
-    requestAnimationFrame(() => {
-      composerRef.current?.focus({ preventScroll: true })
-    })
   }
 
-  function handleAttachCommentFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const nowDate = new Date().toISOString().slice(0, 10)
-    const attached: AttachmentFile = {
-      id: `ca-${crypto.randomUUID().slice(0, 8)}`,
-      name: file.name,
-      size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-      type: file.type || "application/octet-stream",
-      uploadedBy: currentActorName,
-      uploadedAt: nowDate,
-    }
-    setPendingAttachments((prev) => [...prev, attached])
-    e.target.value = ""
+  const filteredTaskFiles = React.useMemo(() => {
+    const files = task.evidenceFiles ?? []
+    const q = attachQuery.trim().toLowerCase()
+    if (!q) return files
+    return files.filter((f) => f.name.toLowerCase().includes(q))
+  }, [task.evidenceFiles, attachQuery])
+
+  function toggleTaskFileAttachment(file: AttachmentFile) {
+    setPendingAttachments((prev) =>
+      prev.some((a) => a.id === file.id)
+        ? prev.filter((a) => a.id !== file.id)
+        : [...prev, file]
+    )
+    setAttachOpen(false)
+    setAttachQuery("")
   }
+
+  const hasDraftText = docToPlainText(draftDoc).trim().length > 0
 
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault()
-    const trimmed = draft.trim()
-    if (!trimmed && pendingAttachments.length === 0) return
+    const plain = docToPlainText(draftDoc).trim()
+    if (!plain && pendingAttachments.length === 0) return
     onAddComment({
-      content: trimmed || `Attached ${pendingAttachments.map((a) => a.name).join(", ")}`,
+      content: plain || `Attached ${pendingAttachments.map((a) => a.name).join(", ")}`,
+      richContent: plain ? draftDoc : undefined,
       mentions: pendingMentions,
       attachments: pendingAttachments,
       isQaRelated:
-        isQaNote ||
         currentRole === "QA Reviewer" ||
         task.status === "QA Review" ||
         task.status === "Re-Draw",
     })
-    setDraft("")
+    setDraftDoc(EMPTY_DOC)
     setPendingAttachments([])
     setPendingMentions([])
-    if (composerRef.current) {
-      composerRef.current.style.height = "auto"
-    }
   }
 
   function startEditComment(c: TaskComment) {
     setEditingCommentId(c.id)
-    setEditDraft(c.content)
+    setEditDoc(
+      c.richContent ?? {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: c.content }] },
+        ],
+      }
+    )
   }
 
   function commitEditComment(commentId: string) {
-    const trimmed = editDraft.trim()
-    if (trimmed) {
-      onEditComment(commentId, trimmed)
+    const plain = docToPlainText(editDoc).trim()
+    if (plain) {
+      onEditComment(commentId, plain, editDoc)
     }
     setEditingCommentId(null)
   }
@@ -467,43 +467,55 @@ export function TaskActivitySidebar({
                     </div>
 
                     {isEditing ? (
-                      <div className="mt-2 space-y-1.5">
-                        <Textarea
-                          autoFocus
-                          value={editDraft}
-                          onChange={(e) => setEditDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                              e.stopPropagation()
-                              setEditingCommentId(null)
-                            } else if (
-                              (e.metaKey || e.ctrlKey) &&
-                              e.key === "Enter"
-                            ) {
-                              e.preventDefault()
-                              commitEditComment(c.id)
-                            }
-                          }}
-                          rows={2}
+                      <div className="mt-2.5 space-y-2">
+                        <RichTextEditor
+                          value={editDoc}
+                          format="json"
+                          variant="compact"
+                          onChange={(out) =>
+                            setEditDoc(out as Record<string, unknown>)
+                          }
+                          onSubmit={() => commitEditComment(c.id)}
+                          placeholder="Update comment..."
+                          ariaLabel="Edit comment"
+                          editorClassName="min-h-[60px] max-h-[160px] text-xs"
+                        />
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] text-muted-foreground">
+                            Ctrl+Enter to save
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => setEditingCommentId(null)}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              size="xs"
+                              onClick={() => commitEditComment(c.id)}
+                              className="gap-1"
+                            >
+                              <Check className="size-3" />
+                              Save
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : c.richContent ? (
+                      <div
+                        className={cn(
+                          "mt-2",
+                          c.resolved && "opacity-60 line-through"
+                        )}
+                      >
+                        <RichTextViewer
+                          value={c.richContent}
                           className="text-xs"
                         />
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => setEditingCommentId(null)}
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            type="button"
-                            size="xs"
-                            onClick={() => commitEditComment(c.id)}
-                          >
-                            Save
-                          </Button>
-                        </div>
                       </div>
                     ) : (
                       <p
@@ -626,134 +638,166 @@ export function TaskActivitySidebar({
             </div>
           ) : null}
 
-          <div className="rounded-lg border border-border bg-background focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
-            <Textarea
-              ref={composerRef}
-              value={draft}
-              onChange={(e) => handleDraftChange(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                  e.preventDefault()
-                  handleSubmit()
-                } else if (e.key === "Escape" && mentionOpen) {
-                  e.stopPropagation()
-                  setMentionOpen(false)
-                }
-              }}
-              placeholder="Write a comment… Use @ to mention"
-              aria-label="Add comment"
-              rows={2}
-              className="min-h-[54px] resize-none border-0 bg-transparent px-2.5 py-2 text-xs shadow-none focus-visible:ring-0"
-            />
+          <RichTextEditor
+            value={draftDoc}
+            format="json"
+            variant="compact"
+            onChange={(out) => setDraftDoc(out as Record<string, unknown>)}
+            onSubmit={() => handleSubmit()}
+            mentionItems={users.map((u) => ({
+              id: u.id,
+              name: u.name,
+              avatarInitials: u.avatarInitials,
+              avatarColor: u.avatarColor,
+            }))}
+            placeholder="Write a comment… (Ctrl+Enter to send)"
+            ariaLabel="Add comment"
+            minHeight="104px"
+            maxHeight="200px"
+            editorClassName="text-xs"
+          />
 
-            <div className="flex items-center justify-between gap-1 border-t border-border/60 px-2 py-1.5">
-              <div className="flex items-center gap-1">
-                {/* @mention picker */}
-                <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Mention teammate"
-                      title="Mention teammate (@)"
-                    >
-                      <AtSign className="size-3.5 text-muted-foreground" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    align="start"
-                    side="top"
-                    className="w-56 p-1.5"
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {/* @mention picker */}
+              <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Mention teammate"
+                    title="Mention teammate (@)"
                   >
-                    <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Mention Staff
-                    </div>
-                    <div className="max-h-44 space-y-0.5 overflow-y-auto">
-                      {filteredStaff.length === 0 ? (
-                        <p className="py-2 text-center text-xs text-muted-foreground">
-                          No staff matched
-                        </p>
-                      ) : (
-                        filteredStaff.map((u) => (
-                          <button
-                            key={u.id}
-                            type="button"
-                            onClick={() => insertMention(u)}
-                            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    <AtSign className="size-3.5 text-muted-foreground" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  side="top"
+                  className="w-60 p-1.5"
+                >
+                  <Input
+                    value={mentionQuery}
+                    onChange={(e) => setMentionQuery(e.target.value)}
+                    placeholder="Filter teammates..."
+                    className="mb-1.5 h-7 text-xs"
+                  />
+                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                    {filteredStaff.length === 0 ? (
+                      <p className="py-2 text-center text-xs text-muted-foreground">
+                        No staff matched
+                      </p>
+                    ) : (
+                      filteredStaff.map((u) => (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => insertMention(u)}
+                          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span
+                            className={cn(
+                              "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
+                              u.avatarColor
+                            )}
                           >
-                            <span
-                              className={cn(
-                                "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
-                                u.avatarColor
-                              )}
-                            >
-                              {u.avatarInitials}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="truncate font-medium">
-                                {u.name}
-                              </div>
-                              <div className="truncate text-[10px] text-muted-foreground">
-                                {u.role}
+                            {u.avatarInitials}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">
+                              {u.name}
+                            </div>
+                            <div className="truncate text-[10px] text-muted-foreground">
+                              {u.role}
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              {/* Attach existing task file */}
+              <Popover open={attachOpen} onOpenChange={setAttachOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Attach task file to comment"
+                    title="Attach task file"
+                  >
+                    <Paperclip className="size-3.5 text-muted-foreground" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  side="top"
+                  className="w-64 p-1.5"
+                >
+                  <Input
+                    value={attachQuery}
+                    onChange={(e) => setAttachQuery(e.target.value)}
+                    placeholder="Filter task files..."
+                    className="mb-1.5 h-7 text-xs"
+                  />
+                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
+                    {filteredTaskFiles.length === 0 ? (
+                      <p className="py-2 text-center text-xs text-muted-foreground">
+                        {task.evidenceFiles.length === 0
+                          ? "No files attached to this task"
+                          : "No matching files"}
+                      </p>
+                    ) : (
+                      filteredTaskFiles.map((file) => {
+                        const isSelected = pendingAttachments.some(
+                          (a) => a.id === file.id
+                        )
+                        return (
+                          <button
+                            key={file.id}
+                            type="button"
+                            onClick={() => toggleTaskFileAttachment(file)}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              isSelected && "bg-primary/10 text-primary"
+                            )}
+                          >
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <Paperclip className="size-3 shrink-0 text-muted-foreground" />
+                              <div className="min-w-0">
+                                <div className="truncate font-medium">
+                                  {file.name}
+                                </div>
+                                <div className="truncate text-[10px] text-muted-foreground">
+                                  {file.size} · {file.uploadedBy}
+                                </div>
                               </div>
                             </div>
+                            {isSelected ? (
+                              <Check className="size-3.5 shrink-0 text-primary" />
+                            ) : null}
                           </button>
-                        ))
-                      )}
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                        )
+                      })
+                    )}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
 
-                {/* Attach file */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach file to comment"
-                  title="Attach file"
-                >
-                  <Paperclip className="size-3.5 text-muted-foreground" />
-                </Button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="sr-only"
-                  onChange={handleAttachCommentFile}
-                />
-
-                {/* QA comment toggle */}
-                <button
-                  type="button"
-                  onClick={() => setIsQaNote((v) => !v)}
-                  aria-pressed={isQaNote}
-                  title="Tag as QA comment (supports Resolved toggle)"
-                  className={cn(
-                    "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isQaNote
-                      ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                      : "text-muted-foreground hover:bg-muted"
-                  )}
-                >
-                  QA Note
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="hidden text-[10px] text-muted-foreground sm:inline">
-                  {currentActorInitials}
-                </span>
-                <Button
-                  type="submit"
-                  size="xs"
-                  disabled={!draft.trim() && pendingAttachments.length === 0}
-                  className="gap-1"
-                >
-                  <Send className="size-3" />
-                  Send
-                </Button>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="submit"
+                size="xs"
+                disabled={!hasDraftText && pendingAttachments.length === 0}
+                className="gap-1"
+              >
+                <Send className="size-3" />
+                Send
+              </Button>
             </div>
           </div>
         </form>

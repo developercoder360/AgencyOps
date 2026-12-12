@@ -68,7 +68,7 @@ export function TaskDetailPanel({
   taskId,
   onClose,
   onSelectTask,
-  orderedTaskIds = [],
+  orderedTaskIds: _orderedTaskIds = [],
 }: TaskDetailPanelProps) {
   const permissions = ALL_TASK_PERMISSIONS
   const persona = CURRENT_USER
@@ -129,55 +129,6 @@ export function TaskDetailPanel({
   }
 
 
-
-  // Navigation index in orderedTaskIds
-  const currentIndex = taskId ? orderedTaskIds.indexOf(taskId) : -1
-  const prevTaskId =
-    onSelectTask && currentIndex > 0 ? orderedTaskIds[currentIndex - 1] : null
-  const nextTaskId =
-    onSelectTask &&
-    currentIndex >= 0 &&
-    currentIndex < orderedTaskIds.length - 1
-      ? orderedTaskIds[currentIndex + 1]
-      : null
-  const hasPrev = Boolean(prevTaskId)
-  const hasNext = Boolean(nextTaskId)
-
-  function navigatePrev() {
-    if (!prevTaskId || !onSelectTask) return
-    setEditingTitle(false)
-    onSelectTask(prevTaskId)
-  }
-
-  function navigateNext() {
-    if (!nextTaskId || !onSelectTask) return
-    setEditingTitle(false)
-    onSelectTask(nextTaskId)
-  }
-
-  // Keyboard shortcut: Alt+J / Alt+ArrowDown (next), Alt+K / Alt+ArrowUp (prev)
-  React.useEffect(() => {
-    if (!open) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (!e.altKey) return
-      const key = e.key.toLowerCase()
-      if ((key === "j" || e.key === "ArrowDown") && nextTaskId && onSelectTask) {
-        e.preventDefault()
-        setEditingTitle(false)
-        onSelectTask(nextTaskId)
-      } else if (
-        (key === "k" || e.key === "ArrowUp") &&
-        prevTaskId &&
-        onSelectTask
-      ) {
-        e.preventDefault()
-        setEditingTitle(false)
-        onSelectTask(prevTaskId)
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [open, nextTaskId, prevTaskId, onSelectTask])
 
   const currentActorUser = React.useMemo(
     () => users.find((u) => u.name === persona.name) ?? users[0],
@@ -665,10 +616,6 @@ export function TaskDetailPanel({
                 isWatching={isWatching}
                 watcherCount={watchers.length}
                 isExpanded={isExpanded}
-                hasPrev={hasPrev}
-                hasNext={hasNext}
-                onPrev={navigatePrev}
-                onNext={navigateNext}
                 onToggleWatch={handleToggleWatch}
                 onDuplicate={handleDuplicate}
                 onOpenMoveProject={handleOpenMoveProject}
@@ -983,34 +930,33 @@ export function TaskDetailPanel({
                     task={task}
                     users={users}
                     currentActorName={actorName}
-                    currentActorInitials={persona.initials}
                     currentRole="Super Admin"
                     permissions={permissions}
                     nowMs={nowMs}
                     onAddComment={({
                       content,
+                      richContent,
                       mentions,
                       attachments,
                       isQaRelated,
                     }: {
                       content: string
+                      richContent?: Record<string, unknown>
                       mentions: string[]
                       attachments: AttachmentFile[]
                       isQaRelated: boolean
                     }) => {
                       addTaskComment(task.id, content, actorId, {
                         authorName: actorName,
+                        richContent,
                         mentions,
                         attachments,
                         isQaRelated,
                       })
-                      for (const att of attachments) {
-                        addTaskEvidence(task.id, att, actorName)
-                      }
                       toast.success("Comment posted")
                     }}
-                    onEditComment={(commentId, content) => {
-                      editTaskComment(task.id, commentId, content)
+                    onEditComment={(commentId, content, richContent) => {
+                      editTaskComment(task.id, commentId, content, richContent)
                       toast.success("Comment updated")
                     }}
                     onDeleteComment={(commentId) => {

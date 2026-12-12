@@ -468,7 +468,8 @@ export function RichTextEditor({
       <div
         className={cn(
           "relative min-h-0 flex-1",
-          isFullscreen && "overflow-y-auto"
+          isFullscreen &&
+            "overflow-y-auto [&_.ProseMirror]:!max-h-none [&_.ProseMirror]:!min-h-full"
         )}
       >
         <EditorContent editor={editor} />

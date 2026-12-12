@@ -5,9 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 import {
   Check,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Copy,
   FolderInput,
   Link2,
@@ -39,10 +37,6 @@ interface TaskHeaderProps {
   isWatching: boolean
   watcherCount: number
   isExpanded: boolean
-  hasPrev: boolean
-  hasNext: boolean
-  onPrev: () => void
-  onNext: () => void
   onToggleWatch: () => void
   onDuplicate: () => void
   onOpenMoveProject: () => void
@@ -57,10 +51,6 @@ export function TaskHeader({
   isWatching: _isWatching,
   watcherCount: _watcherCount,
   isExpanded,
-  hasPrev,
-  hasNext,
-  onPrev,
-  onNext,
   onToggleWatch: _onToggleWatch,
   onDuplicate,
   onOpenMoveProject,
@@ -125,40 +115,6 @@ export function TaskHeader({
 
       {/* Right actions */}
       <div className="flex shrink-0 items-center gap-1">
-        {/* Previous / Next Task */}
-        <div className="mr-0.5 hidden items-center rounded-md border border-border bg-muted/40 p-0.5 sm:inline-flex">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={!hasPrev}
-                onClick={onPrev}
-                aria-label="Previous task"
-              >
-                <ChevronUp className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="text-xs">Previous task (Alt+K)</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={!hasNext}
-                onClick={onNext}
-                aria-label="Next task"
-              >
-                <ChevronDown className="size-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="text-xs">Next task (Alt+J)</TooltipContent>
-          </Tooltip>
-        </div>
-
         {/* Copy link */}
         <Tooltip>
           <TooltipTrigger asChild>
