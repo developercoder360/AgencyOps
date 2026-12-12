@@ -6,7 +6,6 @@ import Link from "next/link"
 import { toast } from "sonner"
 import {
   ArrowLeft,
-  AtSign,
   CheckCheck,
   CornerDownRight,
   Edit2,
@@ -48,7 +47,6 @@ import {
 import {
   EMPTY_DOC,
   RichTextEditorSkeleton,
-  appendMentionToDoc,
   docToPlainText,
 } from "@/components/ui/rich-text-editor"
 import {
@@ -115,16 +113,11 @@ export default function ChatsPage() {
 
   // Composer state
   const [draftDoc, setDraftDoc] = React.useState<Record<string, unknown>>(EMPTY_DOC)
-  const [pendingAttachments, setPendingAttachments] = React.useState<
-    ChatMessageAttachment[]
-  >([])
   const [replyingTo, setReplyingTo] = React.useState<{
     id: string
     author: string
     preview: string
   } | null>(null)
-  const [mentionOpen, setMentionOpen] = React.useState(false)
-  const [mentionQuery, setMentionQuery] = React.useState("")
 
   // Edit / delete message state
   const [editingMsg, setEditingMsg] = React.useState<ChatMessage | null>(null)
@@ -134,7 +127,6 @@ export default function ChatsPage() {
   >(null)
 
   const feedEndRef = React.useRef<HTMLDivElement | null>(null)
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 
   const filteredThreads = React.useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -181,16 +173,6 @@ export default function ChatsPage() {
     [activeThread]
   )
 
-  const mentionCandidates = React.useMemo(() => {
-    const pool = activeParticipants.length > 0 ? activeParticipants : users
-    const q = mentionQuery.trim().toLowerCase()
-    if (!q) return pool
-    return pool.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q)
-    )
-  }, [activeParticipants, users, mentionQuery])
-
   React.useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [activeThread?.id, activeThread?.messages.length])
@@ -208,46 +190,21 @@ export default function ChatsPage() {
     setUnreadMessagesCount(totalUnread)
   }
 
-  function insertMention(name: string) {
-    setDraftDoc((prev) => appendMentionToDoc(prev, name))
-    setMentionOpen(false)
-    setMentionQuery("")
-  }
-
-  function handleAttachFiles(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? [])
-    if (files.length === 0) return
-    const next: ChatMessageAttachment[] = files.map((file) => ({
-      id: `chat-att-${crypto.randomUUID().slice(0, 8)}`,
-      name: file.name,
-      size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-    }))
-    setPendingAttachments((prev) => [...prev, ...next])
-    e.target.value = ""
-  }
-
   function handleSendMessage(e?: React.FormEvent) {
     e?.preventDefault()
     if (!activeThread) return
     const plain = docToPlainText(draftDoc).trim()
-    if (!plain && pendingAttachments.length === 0) return
+    if (!plain) return
 
-    const content =
-      plain || `Shared ${pendingAttachments.map((a) => a.name).join(", ")}`
-
-    sendMessage(activeThread.id, content, CURRENT_USER_ID, undefined, {
-      richContent: plain ? draftDoc : undefined,
+    sendMessage(activeThread.id, plain, CURRENT_USER_ID, undefined, {
+      richContent: draftDoc,
       replyToId: replyingTo?.id,
       replyToAuthor: replyingTo?.author,
       replyToPreview: replyingTo?.preview,
-      attachments:
-        pendingAttachments.length > 0 ? pendingAttachments : undefined,
     })
 
     setDraftDoc(EMPTY_DOC)
-    setPendingAttachments([])
     setReplyingTo(null)
-    setMentionOpen(false)
   }
 
   function handleSaveEdit(e: React.FormEvent) {
@@ -906,35 +863,6 @@ export default function ChatsPage() {
                       </div>
                     ) : null}
 
-                    {/* Pending attachments */}
-                    {pendingAttachments.length > 0 ? (
-                      <div className="mb-2 flex flex-wrap gap-1.5">
-                        {pendingAttachments.map((att) => (
-                          <span
-                            key={att.id}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1 text-xs"
-                          >
-                            <Paperclip className="size-3 text-primary" />
-                            <span className="max-w-[160px] truncate font-medium">
-                              {att.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPendingAttachments((prev) =>
-                                  prev.filter((a) => a.id !== att.id)
-                                )
-                              }
-                              aria-label={`Remove ${att.name}`}
-                              className="text-muted-foreground hover:text-destructive"
-                            >
-                              <X className="size-3" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
                     <RichTextEditor
                       value={draftDoc}
                       format="json"
@@ -943,112 +871,25 @@ export default function ChatsPage() {
                         setDraftDoc(out as Record<string, unknown>)
                       }
                       onSubmit={() => handleSendMessage()}
-                      mentionItems={users.map((u) => ({
-                        id: u.id,
-                        name: u.name,
-                        avatarInitials: u.avatarInitials,
-                        avatarColor: u.avatarColor,
-                      }))}
                       placeholder={`Message ${activeThread.projectName}… (Ctrl+Enter to send)`}
                       ariaLabel="Message text"
                       minHeight="120px"
                       editorClassName="max-h-[220px] text-sm"
                     />
 
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1">
-                        <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-                          <PopoverTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              className="gap-1 text-muted-foreground"
-                              title="Mention teammate"
-                            >
-                              <AtSign className="size-3.5" />
-                              Mention
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent
-                            side="top"
-                            align="start"
-                            className="w-60 p-1.5"
-                          >
-                            <Input
-                              value={mentionQuery}
-                              onChange={(e) => setMentionQuery(e.target.value)}
-                              placeholder="Filter teammates..."
-                              className="mb-1.5 h-7 text-xs"
-                            />
-                            <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                              {mentionCandidates.length === 0 ? (
-                                <p className="py-2 text-center text-xs text-muted-foreground">
-                                  No match
-                                </p>
-                              ) : (
-                                mentionCandidates.map((u) => (
-                                  <button
-                                    key={u.id}
-                                    type="button"
-                                    onClick={() => insertMention(u.name)}
-                                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
-                                  >
-                                    <span
-                                      className={cn(
-                                        "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
-                                        u.avatarColor
-                                      )}
-                                    >
-                                      {u.avatarInitials}
-                                    </span>
-                                    <span className="truncate font-medium">
-                                      {u.name}
-                                    </span>
-                                  </button>
-                                ))
-                              )}
-                            </div>
-                          </PopoverContent>
-                        </Popover>
-
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="gap-1 text-muted-foreground"
-                          title="Attach deliverable files"
-                        >
-                          <Paperclip className="size-3.5" />
-                          Attach
-                        </Button>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          multiple
-                          className="sr-only"
-                          onChange={handleAttachFiles}
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                          Ctrl+Enter to send
-                        </span>
-                        <Button
-                          type="submit"
-                          size="xs"
-                          disabled={
-                            !docToPlainText(draftDoc).trim() &&
-                            pendingAttachments.length === 0
-                          }
-                          className="gap-1.5 px-3"
-                        >
-                          <Send className="size-3" />
-                          Send
-                        </Button>
-                      </div>
+                    <div className="mt-2 flex items-center justify-end gap-2">
+                      <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                        Ctrl+Enter to send
+                      </span>
+                      <Button
+                        type="submit"
+                        size="xs"
+                        disabled={!docToPlainText(draftDoc).trim()}
+                        className="gap-1.5 px-3"
+                      >
+                        <Send className="size-3" />
+                        Send
+                      </Button>
                     </div>
                   </form>
                 </div>

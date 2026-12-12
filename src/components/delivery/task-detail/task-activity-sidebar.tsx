@@ -4,7 +4,6 @@ import * as React from "react"
 import dynamic from "next/dynamic"
 import {
   Activity,
-  AtSign,
   Check,
   CheckCircle2,
   Circle,
@@ -12,24 +11,16 @@ import {
   MessageSquare,
   Paperclip,
   Pencil,
-  Send,
   ShieldAlert,
   Trash2,
   X,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import {
   EMPTY_DOC,
   RichTextEditorSkeleton,
   RichTextViewer,
-  appendMentionToDoc,
   docToPlainText,
 } from "@/components/ui/rich-text-editor"
 
@@ -84,6 +75,23 @@ interface TaskActivitySidebarProps {
   onToggleResolved: (commentId: string) => void
 }
 
+function extractMentionIdsFromDoc(doc: Record<string, unknown>): string[] {
+  const ids = new Set<string>()
+  function walk(node: unknown) {
+    if (!node || typeof node !== "object") return
+    const obj = node as Record<string, unknown>
+    if (obj.type === "mention" && obj.attrs && typeof obj.attrs === "object") {
+      const id = (obj.attrs as Record<string, unknown>).id
+      if (typeof id === "string" && id) ids.add(id)
+    }
+    if (Array.isArray(obj.content)) {
+      for (const child of obj.content) walk(child)
+    }
+  }
+  walk(doc)
+  return Array.from(ids)
+}
+
 function renderCommentWithMentions(content: string): React.ReactNode {
   const regex = /(@[A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)?)/g
   const parts = content.split(regex)
@@ -120,11 +128,6 @@ export function TaskActivitySidebar({
   const [pendingAttachments, setPendingAttachments] = React.useState<
     AttachmentFile[]
   >([])
-  const [pendingMentions, setPendingMentions] = React.useState<string[]>([])
-  const [mentionOpen, setMentionOpen] = React.useState(false)
-  const [mentionQuery, setMentionQuery] = React.useState("")
-  const [attachOpen, setAttachOpen] = React.useState(false)
-  const [attachQuery, setAttachQuery] = React.useState("")
   const [editingCommentId, setEditingCommentId] = React.useState<string | null>(
     null
   )
@@ -199,39 +202,14 @@ export function TaskActivitySidebar({
     isNearBottomRef.current = distanceFromBottom <= 80
   }
 
-  const filteredStaff = React.useMemo(() => {
-    const q = mentionQuery.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) || u.role.toLowerCase().includes(q)
-    )
-  }, [users, mentionQuery])
-
-  function insertMention(user: StaffUser) {
-    setDraftDoc((prev) => appendMentionToDoc(prev, user.name))
-    setPendingMentions((prev) =>
-      prev.includes(user.id) ? prev : [...prev, user.id]
-    )
-    setMentionOpen(false)
-    setMentionQuery("")
-  }
-
-  const filteredTaskFiles = React.useMemo(() => {
-    const files = task.evidenceFiles ?? []
-    const q = attachQuery.trim().toLowerCase()
-    if (!q) return files
-    return files.filter((f) => f.name.toLowerCase().includes(q))
-  }, [task.evidenceFiles, attachQuery])
-
-  function toggleTaskFileAttachment(file: AttachmentFile) {
+  function toggleTaskFileAttachment(fileId: string) {
+    const file = (task.evidenceFiles ?? []).find((f) => f.id === fileId)
+    if (!file) return
     setPendingAttachments((prev) =>
       prev.some((a) => a.id === file.id)
         ? prev.filter((a) => a.id !== file.id)
         : [...prev, file]
     )
-    setAttachOpen(false)
-    setAttachQuery("")
   }
 
   const hasDraftText = docToPlainText(draftDoc).trim().length > 0
@@ -240,10 +218,11 @@ export function TaskActivitySidebar({
     e?.preventDefault()
     const plain = docToPlainText(draftDoc).trim()
     if (!plain && pendingAttachments.length === 0) return
+    const mentions = extractMentionIdsFromDoc(draftDoc)
     onAddComment({
       content: plain || `Attached ${pendingAttachments.map((a) => a.name).join(", ")}`,
       richContent: plain ? draftDoc : undefined,
-      mentions: pendingMentions,
+      mentions,
       attachments: pendingAttachments,
       isQaRelated:
         currentRole === "QA Reviewer" ||
@@ -252,7 +231,6 @@ export function TaskActivitySidebar({
     })
     setDraftDoc(EMPTY_DOC)
     setPendingAttachments([])
-    setPendingMentions([])
   }
 
   function startEditComment(c: TaskComment) {
@@ -641,165 +619,30 @@ export function TaskActivitySidebar({
           <RichTextEditor
             value={draftDoc}
             format="json"
-            variant="compact"
+            variant="comment"
             onChange={(out) => setDraftDoc(out as Record<string, unknown>)}
             onSubmit={() => handleSubmit()}
+            canSubmit={hasDraftText || pendingAttachments.length > 0}
             mentionItems={users.map((u) => ({
               id: u.id,
               name: u.name,
               avatarInitials: u.avatarInitials,
               avatarColor: u.avatarColor,
             }))}
+            attachableFiles={(task.evidenceFiles ?? []).map((f) => ({
+              id: f.id,
+              name: f.name,
+              size: f.size,
+              subtitle: f.uploadedBy,
+            }))}
+            attachedFileIds={pendingAttachments.map((a) => a.id)}
+            onToggleAttachFile={(file) => toggleTaskFileAttachment(file.id)}
             placeholder="Write a comment… (Ctrl+Enter to send)"
             ariaLabel="Add comment"
             minHeight="104px"
             maxHeight="200px"
             editorClassName="text-xs"
           />
-
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1">
-              {/* @mention picker */}
-              <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Mention teammate"
-                    title="Mention teammate (@)"
-                  >
-                    <AtSign className="size-3.5 text-muted-foreground" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  side="top"
-                  className="w-60 p-1.5"
-                >
-                  <Input
-                    value={mentionQuery}
-                    onChange={(e) => setMentionQuery(e.target.value)}
-                    placeholder="Filter teammates..."
-                    className="mb-1.5 h-7 text-xs"
-                  />
-                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                    {filteredStaff.length === 0 ? (
-                      <p className="py-2 text-center text-xs text-muted-foreground">
-                        No staff matched
-                      </p>
-                    ) : (
-                      filteredStaff.map((u) => (
-                        <button
-                          key={u.id}
-                          type="button"
-                          onClick={() => insertMention(u)}
-                          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span
-                            className={cn(
-                              "flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
-                              u.avatarColor
-                            )}
-                          >
-                            {u.avatarInitials}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="truncate font-medium">
-                              {u.name}
-                            </div>
-                            <div className="truncate text-[10px] text-muted-foreground">
-                              {u.role}
-                            </div>
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
-
-              {/* Attach existing task file */}
-              <Popover open={attachOpen} onOpenChange={setAttachOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Attach task file to comment"
-                    title="Attach task file"
-                  >
-                    <Paperclip className="size-3.5 text-muted-foreground" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  side="top"
-                  className="w-64 p-1.5"
-                >
-                  <Input
-                    value={attachQuery}
-                    onChange={(e) => setAttachQuery(e.target.value)}
-                    placeholder="Filter task files..."
-                    className="mb-1.5 h-7 text-xs"
-                  />
-                  <div className="max-h-40 space-y-0.5 overflow-y-auto">
-                    {filteredTaskFiles.length === 0 ? (
-                      <p className="py-2 text-center text-xs text-muted-foreground">
-                        {task.evidenceFiles.length === 0
-                          ? "No files attached to this task"
-                          : "No matching files"}
-                      </p>
-                    ) : (
-                      filteredTaskFiles.map((file) => {
-                        const isSelected = pendingAttachments.some(
-                          (a) => a.id === file.id
-                        )
-                        return (
-                          <button
-                            key={file.id}
-                            type="button"
-                            onClick={() => toggleTaskFileAttachment(file)}
-                            className={cn(
-                              "flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                              isSelected && "bg-primary/10 text-primary"
-                            )}
-                          >
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <Paperclip className="size-3 shrink-0 text-muted-foreground" />
-                              <div className="min-w-0">
-                                <div className="truncate font-medium">
-                                  {file.name}
-                                </div>
-                                <div className="truncate text-[10px] text-muted-foreground">
-                                  {file.size} · {file.uploadedBy}
-                                </div>
-                              </div>
-                            </div>
-                            {isSelected ? (
-                              <Check className="size-3.5 shrink-0 text-primary" />
-                            ) : null}
-                          </button>
-                        )
-                      })
-                    )}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="submit"
-                size="xs"
-                disabled={!hasDraftText && pendingAttachments.length === 0}
-                className="gap-1"
-              >
-                <Send className="size-3" />
-                Send
-              </Button>
-            </div>
-          </div>
         </form>
     </aside>
   )

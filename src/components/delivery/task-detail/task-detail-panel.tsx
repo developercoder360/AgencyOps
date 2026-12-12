@@ -548,8 +548,8 @@ export function TaskDetailPanel({
             "inset-0 h-dvh max-h-dvh w-full sm:w-full max-w-none sm:max-w-none border-0",
             // Desktop: wide right panel (960px, max 90vw, full 100dvh) OR expanded centered modal
             isExpanded
-              ? "md:inset-auto md:top-1/2 md:left-1/2 md:h-[90dvh] md:max-h-[90dvh] md:w-[92vw] md:max-w-[1140px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:border-border md:shadow-2xl"
-              : "md:inset-y-0 md:top-0 md:right-0 md:bottom-0 md:left-auto md:h-dvh md:max-h-dvh md:w-[960px] md:max-w-[90vw] md:border-l md:border-border"
+              ? "md:inset-auto md:top-1/2 md:left-1/2 md:h-[90dvh] md:max-h-[90dvh] md:w-[95vw] md:max-w-[1400px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:border-border md:shadow-2xl"
+              : "md:inset-y-0 md:top-0 md:right-0 md:bottom-0 md:left-auto md:h-dvh md:max-h-dvh md:w-[1160px] md:max-w-[94vw] md:border-l md:border-border"
           )}
         >
           {/* Screen-reader accessible title & description for Radix Dialog semantics */}
@@ -920,7 +920,7 @@ export function TaskDetailPanel({
                 {/* RIGHT COLUMN: Activity & Comments (320px desktop) */}
                 <div
                   className={cn(
-                    "min-h-0 flex-col border-border bg-muted/30 min-[900px]:w-[320px] min-[900px]:shrink-0 min-[900px]:border-l",
+                    "min-h-0 flex-col border-border bg-muted/30 min-[900px]:w-[400px] min-[900px]:shrink-0 min-[900px]:border-l",
                     mobileTab === "activity"
                       ? "flex w-full"
                       : "hidden min-[900px]:flex"

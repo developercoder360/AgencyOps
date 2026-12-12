@@ -623,12 +623,6 @@ export function TaskRevisions({
                                 details: doc as Record<string, unknown>,
                               })
                             }
-                            mentionItems={users.map((u) => ({
-                              id: u.id,
-                              name: u.name,
-                              avatarInitials: u.avatarInitials,
-                              avatarColor: u.avatarColor,
-                            }))}
                             minHeight="84px"
                           />
                         </div>
@@ -957,12 +951,6 @@ export function TaskRevisions({
                       placeholder="Describe what needs to change..."
                       onChange={field.onChange}
                       onSubmit={() => form.handleSubmit(onSubmit)()}
-                      mentionItems={users.map((u) => ({
-                        id: u.id,
-                        name: u.name,
-                        avatarInitials: u.avatarInitials,
-                        avatarColor: u.avatarColor,
-                      }))}
                       minHeight="110px"
                     />
                   )}

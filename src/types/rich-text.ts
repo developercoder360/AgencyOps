@@ -28,6 +28,13 @@ export interface RichTextAttachment {
   url: string
 }
 
+export interface AttachableFileItem {
+  id: string
+  name: string
+  size?: string
+  subtitle?: string
+}
+
 export type ToolbarItemKey =
   | "undo"
   | "redo"
@@ -88,7 +95,11 @@ export interface RichTextEditorProps {
   taskItems?: HashtagTaskItem[]
   onUploadImage?: (file: File) => Promise<string>
   onAttachFiles?: (attachments: RichTextAttachment[]) => void
+  attachableFiles?: AttachableFileItem[]
+  attachedFileIds?: string[]
+  onToggleAttachFile?: (file: AttachableFileItem) => void
   onSubmit?: () => void
+  canSubmit?: boolean
   toolbarItems?: ToolbarItemKey[]
   draftKey?: string
   "aria-label"?: string

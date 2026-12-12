@@ -854,12 +854,6 @@ function TaskFormDialogInner({
             minHeight="96px"
             maxHeight="200px"
             placeholder="Outline acceptance criteria, deliverable assets, or QA notes..."
-            mentionItems={users.map((u) => ({
-              id: u.id,
-              name: u.name,
-              avatarInitials: u.avatarInitials,
-              avatarColor: u.avatarColor,
-            }))}
           />
         </div>
 

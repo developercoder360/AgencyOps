@@ -63,7 +63,11 @@ export function RichTextEditor({
   taskItems = [],
   onUploadImage,
   onAttachFiles,
+  attachableFiles,
+  attachedFileIds,
+  onToggleAttachFile,
   onSubmit,
+  canSubmit,
   toolbarItems,
   draftKey,
   "aria-label": ariaLabelProp,
@@ -427,6 +431,9 @@ export function RichTextEditor({
           disabled={disabled}
           onPickImage={() => imageInputRef.current?.click()}
           onPickAttachment={() => attachmentInputRef.current?.click()}
+          attachableFiles={attachableFiles}
+          attachedFileIds={attachedFileIds}
+          onToggleAttachFile={onToggleAttachFile}
           onOpenFindReplace={() => setFindOpen((v) => !v)}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           spellCheck={spellCheck}
@@ -514,7 +521,7 @@ export function RichTextEditor({
                 type="button"
                 size="xs"
                 onClick={onSubmit}
-                disabled={charCount === 0}
+                disabled={canSubmit !== undefined ? !canSubmit : charCount === 0}
                 className="gap-1 px-2.5"
               >
                 <Send className="size-3" />
