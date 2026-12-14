@@ -445,7 +445,7 @@ export function RichTextEditor({
       ) : null}
 
       {/* Contextual Table Toolbar */}
-      {isEditable && variant === "full" ? (
+      {isEditable && (variant === "full" || variant === "comment") ? (
         <TableToolbar editor={editor} />
       ) : null}
 
@@ -459,8 +459,8 @@ export function RichTextEditor({
         <BubbleMenuBar
           editor={editor}
           allowUnderline={variant !== "minimal"}
-          allowHighlight={variant === "full"}
-          allowHeading={variant === "full"}
+          allowHighlight={variant === "full" || variant === "comment"}
+          allowHeading={variant === "full" || variant === "comment"}
         />
       ) : null}
 

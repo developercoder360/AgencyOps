@@ -108,7 +108,7 @@ export function buildRichTextExtensions({
   placeholder,
   maxLength,
 }: BuildExtensionsOptions): AnyExtension[] {
-  const isFull = variant === "full"
+  const isFull = variant === "full" || variant === "comment"
   const isMinimal = variant === "minimal"
 
   const KeyboardAndPasteExtension = Extension.create<
@@ -277,7 +277,7 @@ export function buildRichTextExtensions({
     }),
   ]
 
-  if (variant === "compact" || variant === "comment") {
+  if (variant === "compact") {
     return [...baseExtensions, ...sharedRichExtensions]
   }
 

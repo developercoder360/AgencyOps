@@ -111,7 +111,7 @@ const HIGHLIGHT_PRESETS = [
   { label: "Orange", value: "#fed7aa" },
 ]
 
-/** Priority order for adaptive single-line toolbar rendering (fullscreen stays pinned right) */
+/** Priority order for adaptive single-line toolbar rendering (mention, attachment, and fullscreen stay pinned and never overflow into More tools) */
 const ORDERED_TOOLS: ToolbarItemKey[] = [
   "bold",
   "italic",
@@ -122,8 +122,6 @@ const ORDERED_TOOLS: ToolbarItemKey[] = [
   "orderedList",
   "link",
   "emoji",
-  "mention",
-  "attachment",
   "undo",
   "redo",
   "heading",
@@ -186,7 +184,7 @@ function getDefaultItems(variant: RichTextVariant): Set<ToolbarItemKey> {
   if (variant === "minimal") {
     return new Set(["bold", "italic", "link", "bulletList", "orderedList"])
   }
-  if (variant === "compact" || variant === "comment") {
+  if (variant === "compact") {
     return new Set([
       "undo",
       "redo",
@@ -203,12 +201,10 @@ function getDefaultItems(variant: RichTextVariant): Set<ToolbarItemKey> {
       "spellcheck",
       "fullscreen",
       "shortcuts",
-      ...(variant === "comment"
-        ? (["mention", "attachment"] as const)
-        : []),
     ])
   }
-  // Full variant includes formatting & advanced tools (mention/attachment are task-comment only)
+  // Full and comment variants include all formatting & advanced tools;
+  // mention & attachment are only enabled in task comment editor (variant="comment")
   return new Set<ToolbarItemKey>([
     "undo",
     "redo",
@@ -249,6 +245,9 @@ function getDefaultItems(variant: RichTextVariant): Set<ToolbarItemKey> {
     "direction",
     "fullscreen",
     "shortcuts",
+    ...(variant === "comment"
+      ? (["mention", "attachment"] as const)
+      : []),
   ])
 }
 
@@ -366,10 +365,14 @@ export function Toolbar({
   const { inlineTools, overflowTools } = React.useMemo(() => {
     const effectiveWidth = toolbarWidth > 0 ? toolbarWidth : 360
     const horizontalPadding = 16 // px-2
-    const fullscreenReserve = enabled.has("fullscreen") ? ICON_BTN_SLOT_PX + 4 : 0
+    const pinnedCount =
+      (enabled.has("mention") ? 1 : 0) +
+      (enabled.has("attachment") ? 1 : 0) +
+      (enabled.has("fullscreen") ? 1 : 0)
+    const pinnedReserve = pinnedCount > 0 ? pinnedCount * ICON_BTN_SLOT_PX + 4 : 0
     const availableNoMore = Math.max(
       0,
-      effectiveWidth - horizontalPadding - fullscreenReserve
+      effectiveWidth - horizontalPadding - pinnedReserve
     )
 
     const totalNeeded = orderedEnabledTools.reduce(
@@ -1879,8 +1882,13 @@ export function Toolbar({
         {inlineTools.map((key) => renderInlineTool(key))}
       </div>
 
-      {has("fullscreen") || overflowTools.length > 0 ? (
+      {has("mention") ||
+      has("attachment") ||
+      has("fullscreen") ||
+      overflowTools.length > 0 ? (
         <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-1">
+          {has("mention") ? renderInlineTool("mention") : null}
+          {has("attachment") ? renderInlineTool("attachment") : null}
           {has("fullscreen") ? (
             <TBtn
               label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
