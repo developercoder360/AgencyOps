@@ -11,7 +11,6 @@ import type {
 } from "@/types/rich-text"
 import { BubbleMenuBar } from "./BubbleMenuBar"
 import { FindReplaceBar } from "./FindReplaceBar"
-import { FloatingInsertMenu } from "./FloatingInsertMenu"
 import { ShortcutsDialog } from "./ShortcutsDialog"
 import { TableToolbar } from "./TableToolbar"
 import { Toolbar } from "./Toolbar"
@@ -455,19 +454,13 @@ export function RichTextEditor({
         <FindReplaceBar editor={editor} onClose={() => setFindOpen(false)} />
       ) : null}
 
-      {/* Bubble & Floating Menus */}
+      {/* Bubble Menu */}
       {isEditable ? (
         <BubbleMenuBar
           editor={editor}
           allowUnderline={variant !== "minimal"}
           allowHighlight={variant === "full"}
           allowHeading={variant === "full"}
-        />
-      ) : null}
-      {isEditable && variant === "full" ? (
-        <FloatingInsertMenu
-          editor={editor}
-          onPickImage={() => imageInputRef.current?.click()}
         />
       ) : null}
 
