@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import {
   ArrowDownAZ,
   ArrowUpAZ,
+  Check,
   ChevronDown,
   ChevronRight,
   Eye,
@@ -170,8 +171,8 @@ function FilesTabInner({
     signups,
     leads,
     addFiles,
+    addTaskEvidence,
     renameFile,
-    moveFile,
     deleteFiles,
     setVisibility,
     setFilesViewMode,
@@ -203,7 +204,10 @@ function FilesTabInner({
   const [renameTarget, setRenameTarget] = React.useState<FileItem | null>(null)
   const [renameDraft, setRenameDraft] = React.useState("")
   const [moveTarget, setMoveTarget] = React.useState<FileItem | null>(null)
-  const [moveDestKey, setMoveDestKey] = React.useState("")
+  const [shareTaskQuery, setShareTaskQuery] = React.useState("")
+  const [shareSelectedTaskIds, setShareSelectedTaskIds] = React.useState<
+    string[]
+  >([])
   const [visibilityConfirm, setVisibilityConfirm] = React.useState<{
     ids: string[]
     fileName?: string
@@ -465,90 +469,30 @@ function FilesTabInner({
 
   const defaultDestinationKey = uploadDestinations[0]?.key ?? `${scope}:${scopeId}`
 
-  // Valid Move Destinations for a given FileItem
-  const getMoveDestinations = React.useCallback(
-    (file: FileItem): UploadDestinationOption[] => {
-      const options: UploadDestinationOption[] = []
-
-      if (scope === "project" && currentProject) {
-        options.push({
-          key: `project:${currentProject.id}`,
-          scope: "project",
-          scopeId: currentProject.id,
-          label: `${currentProject.code} — ${currentProject.name}`,
-          badge: "Project",
-          projectId: currentProject.id,
-          clientId: resolvedClient?.canonicalId,
-        })
-        for (const t of tasks.filter((item) => item.projectId === currentProject.id)) {
-          options.push({
-            key: `task:${t.id}`,
-            scope: "task",
-            scopeId: t.id,
-            label: `${t.code} — ${t.title}`,
-            badge: "Task",
-            taskId: t.id,
-            projectId: currentProject.id,
-            clientId: resolvedClient?.canonicalId,
-          })
-        }
-        if (resolvedClient) {
-          options.push({
-            key: `client:${resolvedClient.canonicalId}`,
-            scope: "client",
-            scopeId: resolvedClient.canonicalId,
-            label: `${resolvedClient.name} (${resolvedClient.company})`,
-            badge: "Client",
-            clientId: resolvedClient.canonicalId,
-          })
-        }
-      } else if (scope === "task" && currentTask) {
-        if (currentProject) {
-          options.push({
-            key: `project:${currentProject.id}`,
-            scope: "project",
-            scopeId: currentProject.id,
-            label: `${currentProject.code} — ${currentProject.name}`,
-            badge: "Project",
-            projectId: currentProject.id,
-            clientId: resolvedClient?.canonicalId,
-          })
-        }
-        if (resolvedClient) {
-          options.push({
-            key: `client:${resolvedClient.canonicalId}`,
-            scope: "client",
-            scopeId: resolvedClient.canonicalId,
-            label: `${resolvedClient.name} (${resolvedClient.company})`,
-            badge: "Client",
-            clientId: resolvedClient.canonicalId,
-          })
-        }
-      } else if (scope === "client" && resolvedClient) {
-        for (const p of resolvedClient.projects) {
-          options.push({
-            key: `project:${p.id}`,
-            scope: "project",
-            scopeId: p.id,
-            label: `${p.code} — ${p.name}`,
-            badge: "Project",
-            projectId: p.id,
-            clientId: resolvedClient.canonicalId,
-          })
-        }
-      }
-
-      const currentKey = `${file.scope}:${file.scopeId}`
-      return options.filter((opt) => opt.key !== currentKey)
-    },
-    [scope, currentProject, currentTask, resolvedClient, tasks]
+  // All tasks across all projects available for sharing/attaching a file
+  const getShareableTasks = React.useCallback(
+    (file: FileItem) => tasks.filter((t) => t.id !== file.taskId),
+    [tasks]
   )
 
   const hasMoveTargets = React.useCallback(
     (entry: FileDisplayEntry) =>
-      !entry.readOnly && getMoveDestinations(entry.file).length > 0,
-    [getMoveDestinations]
+      !entry.readOnly && getShareableTasks(entry.file).length > 0,
+    [getShareableTasks]
   )
+
+  const filteredShareTasks = React.useMemo(() => {
+    if (!moveTarget) return []
+    const candidates = getShareableTasks(moveTarget)
+    const q = shareTaskQuery.trim().toLowerCase()
+    if (!q) return candidates
+    return candidates.filter(
+      (t) =>
+        t.code.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.projectName.toLowerCase().includes(q)
+    )
+  }, [moveTarget, getShareableTasks, shareTaskQuery])
 
   // Filtering & Sorting helper
   const filterAndSort = React.useCallback(
@@ -825,25 +769,79 @@ function FilesTabInner({
 
   function handleOpenMove(file: FileItem) {
     if (!canUpload) return
-    const targets = getMoveDestinations(file)
-    if (targets.length === 0) return
+    const candidates = getShareableTasks(file)
+    if (candidates.length === 0) return
     setMoveTarget(file)
-    setMoveDestKey(targets[0].key)
+    setShareTaskQuery("")
+    setShareSelectedTaskIds([])
   }
 
   function handleConfirmMove(e: React.FormEvent) {
     e.preventDefault()
-    if (!moveTarget) return
-    const targets = getMoveDestinations(moveTarget)
-    const dest = targets.find((d) => d.key === moveDestKey)
-    if (!dest) return
-    moveFile(moveTarget.id, dest.scope, dest.scopeId, {
-      taskId: dest.taskId,
-      projectId: dest.projectId,
-      clientId: dest.clientId,
-    })
-    toast.success(`Moved "${moveTarget.name}" to ${dest.label}`)
+    if (!moveTarget || shareSelectedTaskIds.length === 0) return
+
+    const actorName =
+      users.find((u) => u.id === activeUserId)?.name ||
+      moveTarget.uploadedByName ||
+      "Team Member"
+    const nowDate = new Date().toISOString().slice(0, 10)
+
+    const newFileItems: FileItem[] = []
+    let attachedCount = 0
+
+    for (const taskId of shareSelectedTaskIds) {
+      const targetTask = tasks.find((t) => t.id === taskId)
+      if (!targetTask) continue
+
+      const alreadyInEvidence = (targetTask.evidenceFiles ?? []).some(
+        (ef) => ef.name === moveTarget.name
+      )
+      if (!alreadyInEvidence) {
+        addTaskEvidence(
+          targetTask.id,
+          {
+            id: `ev-${crypto.randomUUID().slice(0, 8)}`,
+            name: moveTarget.name,
+            size: formatFileSize(moveTarget.size),
+            type: moveTarget.mimeType,
+            uploadedBy: actorName,
+            uploadedAt: nowDate,
+          },
+          actorName
+        )
+      }
+
+      const alreadyInStore = files.some(
+        (f) =>
+          f.scope === "task" &&
+          f.scopeId === targetTask.id &&
+          f.name === moveTarget.name
+      )
+      if (!alreadyInStore) {
+        newFileItems.push({
+          ...moveTarget,
+          id: `file-${crypto.randomUUID().slice(0, 8)}`,
+          scope: "task",
+          scopeId: targetTask.id,
+          taskId: targetTask.id,
+          projectId: targetTask.projectId,
+          uploadedAt: new Date().toISOString(),
+        })
+      }
+
+      attachedCount++
+    }
+
+    if (newFileItems.length > 0) {
+      addFiles(newFileItems)
+    }
+
+    toast.success(
+      `Shared "${moveTarget.name}" to ${attachedCount} ${attachedCount === 1 ? "task" : "tasks"}`
+    )
     setMoveTarget(null)
+    setShareSelectedTaskIds([])
+    setShareTaskQuery("")
   }
 
   if (!isLoaded) {
@@ -1415,45 +1413,138 @@ function FilesTabInner({
         </DialogContent>
       </Dialog>
 
-      {/* Move File Dialog */}
+      {/* Share File to Task Dialog */}
       <Dialog
         open={Boolean(moveTarget)}
-        onOpenChange={(open) => !open && setMoveTarget(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setMoveTarget(null)
+            setShareSelectedTaskIds([])
+            setShareTaskQuery("")
+          }
+        }}
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Move File</DialogTitle>
-            <DialogDescription>
-              Move &ldquo;{moveTarget?.name}&rdquo; to another related destination.
+        <DialogContent className="w-[calc(100vw-2rem)] overflow-hidden sm:max-w-lg">
+          <DialogHeader className="min-w-0">
+            <DialogTitle>Share File to Task</DialogTitle>
+            <DialogDescription className="break-words">
+              Search and select any project task to attach &ldquo;
+              {moveTarget?.name}&rdquo;.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleConfirmMove} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="move-file-dest">Destination</Label>
-              <Select value={moveDestKey} onValueChange={setMoveDestKey}>
-                <SelectTrigger id="move-file-dest" className="w-full">
-                  <SelectValue placeholder="Choose destination" />
-                </SelectTrigger>
-                <SelectContent>
-                  {moveTarget
-                    ? getMoveDestinations(moveTarget).map((dest) => (
-                        <SelectItem key={dest.key} value={dest.key}>
-                          {dest.label} ({dest.badge})
-                        </SelectItem>
-                      ))
-                    : null}
-                </SelectContent>
-              </Select>
+          <form
+            onSubmit={handleConfirmMove}
+            className="min-w-0 space-y-4 overflow-hidden"
+          >
+            <div className="min-w-0 space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={shareTaskQuery}
+                  onChange={(e) => setShareTaskQuery(e.target.value)}
+                  placeholder="Search tasks by code, title, or project..."
+                  className="h-8 w-full pl-8 text-xs"
+                  autoFocus
+                />
+              </div>
+
+              <div className="h-64 space-y-1 overflow-x-hidden overflow-y-auto rounded-lg border border-border p-1.5">
+                {filteredShareTasks.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                    No matching tasks found.
+                  </div>
+                ) : (
+                  filteredShareTasks.map((t) => {
+                    const isSelected = shareSelectedTaskIds.includes(t.id)
+                    const isAlreadyAttached =
+                      Boolean(moveTarget) &&
+                      ((t.evidenceFiles ?? []).some(
+                        (ef) => ef.name === moveTarget?.name
+                      ) ||
+                        files.some(
+                          (f) =>
+                            f.scope === "task" &&
+                            f.scopeId === t.id &&
+                            f.name === moveTarget?.name
+                        ))
+
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() =>
+                          setShareSelectedTaskIds((prev) =>
+                            isSelected
+                              ? prev.filter((id) => id !== t.id)
+                              : [...prev, t.id]
+                          )
+                        }
+                        className={cn(
+                          "flex w-full min-w-0 items-center justify-between gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted cursor-pointer",
+                          isSelected && "bg-primary/10 text-primary"
+                        )}
+                      >
+                        <div className="min-w-0 flex-1 space-y-0.5 overflow-hidden">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">
+                              {t.code}
+                            </span>
+                            <span className="min-w-0 truncate font-medium text-foreground">
+                              {t.title}
+                            </span>
+                          </div>
+                          <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
+                            <span className="truncate">{t.projectName}</span>
+                            <span className="shrink-0">·</span>
+                            <span className="shrink-0">{t.status}</span>
+                            {isAlreadyAttached ? (
+                              <Badge
+                                variant="secondary"
+                                className="h-4 shrink-0 px-1 text-[9px]"
+                              >
+                                Already attached
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div
+                          className={cn(
+                            "flex size-4 shrink-0 items-center justify-center rounded border",
+                            isSelected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border"
+                          )}
+                        >
+                          {isSelected ? <Check className="size-3" /> : null}
+                        </div>
+                      </button>
+                    )
+                  })
+                )}
+              </div>
             </div>
+
             <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setMoveTarget(null)}
+                onClick={() => {
+                  setMoveTarget(null)
+                  setShareSelectedTaskIds([])
+                  setShareTaskQuery("")
+                }}
               >
                 Cancel
               </Button>
-              <Button type="submit">Move File</Button>
+              <Button
+                type="submit"
+                disabled={shareSelectedTaskIds.length === 0}
+              >
+                {shareSelectedTaskIds.length > 1
+                  ? `Attach to ${shareSelectedTaskIds.length} Tasks`
+                  : "Attach to Task"}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

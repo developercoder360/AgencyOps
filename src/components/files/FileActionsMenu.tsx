@@ -3,10 +3,10 @@
 import {
   Download,
   Eye,
-  FolderInput,
   Lock,
   MoreHorizontal,
   Pencil,
+  Share2,
   Trash2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -97,8 +97,8 @@ export function FileActionsMenu({
                 disabled={!canUpload}
                 onSelect={() => canUpload && onMove(file)}
               >
-                <FolderInput className="mr-2 size-3.5" />
-                Move
+                <Share2 className="mr-2 size-3.5" />
+                Share to Task
               </DropdownMenuItem>
             )}
 

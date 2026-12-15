@@ -178,7 +178,6 @@ export function ProjectTasksView({
   const {
     tasks,
     projects,
-    brands,
     users,
     signups,
     leads,
@@ -193,15 +192,13 @@ export function ProjectTasksView({
   const [createOpen, setCreateOpen] = React.useState(false)
   const [deleteTarget, setDeleteTarget] = React.useState<Task | null>(null)
 
-  // Extra filters (matching /tasks Filters popover, without Project & Status filters)
+  // Extra filters (matching /tasks Filters popover, without Project, Brand & Status filters)
   const [tableUserIds, setTableUserIds] = React.useState<string[]>([])
-  const [tableBrandIds, setTableBrandIds] = React.useState<string[]>([])
   const [tableQaStatuses, setTableQaStatuses] = React.useState<TaskQaStatus[]>([])
   const [tablePriorities, setTablePriorities] = React.useState<TaskPriority[]>([])
   const [hasRevisionOnly, setHasRevisionOnly] = React.useState(false)
   const [noTeamMembersOnly, setNoTeamMembersOnly] = React.useState(false)
   const [userFilterQuery, setUserFilterQuery] = React.useState("")
-  const [brandFilterQuery, setBrandFilterQuery] = React.useState("")
 
   const project = React.useMemo(
     () => projects.find((p) => p.id === projectId) ?? null,
@@ -210,7 +207,6 @@ export function ProjectTasksView({
 
   const activeExtraFilterCount =
     tableUserIds.length +
-    tableBrandIds.length +
     tableQaStatuses.length +
     tablePriorities.length +
     (hasRevisionOnly ? 1 : 0) +
@@ -218,13 +214,11 @@ export function ProjectTasksView({
 
   const resetExtraTableFilters = React.useCallback(() => {
     setTableUserIds([])
-    setTableBrandIds([])
     setTableQaStatuses([])
     setTablePriorities([])
     setHasRevisionOnly(false)
     setNoTeamMembersOnly(false)
     setUserFilterQuery("")
-    setBrandFilterQuery("")
   }, [])
 
   const matchedFilterUsers = React.useMemo(() => {
@@ -239,14 +233,6 @@ export function ProjectTasksView({
       )
       .slice(0, 8)
   }, [users, userFilterQuery])
-
-  const matchedFilterBrands = React.useMemo(() => {
-    const q = brandFilterQuery.trim().toLowerCase()
-    if (!q) return []
-    return brands
-      .filter((b) => b.name.toLowerCase().includes(q))
-      .slice(0, 8)
-  }, [brands, brandFilterQuery])
 
   // All tasks belonging to this project (for status pill counts)
   const projectTasks = React.useMemo(
@@ -297,9 +283,6 @@ export function ProjectTasksView({
         ])
         if (!tableUserIds.some((uid) => memberIdSet.has(uid))) return false
       }
-      if (tableBrandIds.length > 0 && !tableBrandIds.includes(t.brandId)) {
-        return false
-      }
       if (
         tableQaStatuses.length > 0 &&
         !tableQaStatuses.includes(getEffectiveQaStatus(t))
@@ -327,7 +310,6 @@ export function ProjectTasksView({
   }, [
     scopedTasks,
     tableUserIds,
-    tableBrandIds,
     tableQaStatuses,
     tablePriorities,
     hasRevisionOnly,
@@ -1045,97 +1027,6 @@ export function ProjectTasksView({
                                   {u.name}
                                   <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
                                     {u.role}
-                                  </span>
-                                </span>
-                                {checked ? (
-                                  <Check className="size-3.5 shrink-0 text-primary" />
-                                ) : null}
-                              </button>
-                            )
-                          })
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Brand search */}
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-medium text-muted-foreground">
-                      Brand
-                    </div>
-                    {tableBrandIds.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {tableBrandIds.map((bid) => {
-                          const b = brands.find((x) => x.id === bid)
-                          return (
-                            <Badge
-                              key={bid}
-                              variant="secondary"
-                              className="gap-1.5 pr-1 text-[11px] font-normal"
-                            >
-                              <span
-                                className="size-1.5 shrink-0 rounded-full"
-                                style={{
-                                  backgroundColor:
-                                    b?.primaryColor || "#2563EB",
-                                }}
-                              />
-                              <span>{b?.name || bid}</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setTableBrandIds((prev) =>
-                                    prev.filter((id) => id !== bid)
-                                  )
-                                }
-                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
-                                aria-label={`Remove ${b?.name || bid}`}
-                              >
-                                <X className="size-2.5" />
-                              </button>
-                            </Badge>
-                          )
-                        })}
-                      </div>
-                    ) : null}
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={brandFilterQuery}
-                        onChange={(e) => setBrandFilterQuery(e.target.value)}
-                        placeholder="Search brands..."
-                        className="h-8 pl-8 text-xs"
-                      />
-                    </div>
-                    {brandFilterQuery.trim() ? (
-                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
-                        {matchedFilterBrands.length === 0 ? (
-                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
-                            No brands found.
-                          </div>
-                        ) : (
-                          matchedFilterBrands.map((b) => {
-                            const checked = tableBrandIds.includes(b.id)
-                            return (
-                              <button
-                                key={b.id}
-                                type="button"
-                                onClick={() =>
-                                  setTableBrandIds((prev) =>
-                                    checked
-                                      ? prev.filter((id) => id !== b.id)
-                                      : [...prev, b.id]
-                                  )
-                                }
-                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
-                              >
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <span
-                                    className="size-2 shrink-0 rounded-full"
-                                    style={{ backgroundColor: b.primaryColor }}
-                                  />
-                                  <span className="truncate font-medium">
-                                    {b.name}
                                   </span>
                                 </span>
                                 {checked ? (

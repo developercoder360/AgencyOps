@@ -21,7 +21,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Send,
   UserPlus,
   Users,
   X,
@@ -75,7 +74,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
 import { useStore } from "@/lib/store"
 import type { Project } from "@/types"
 
@@ -92,12 +90,10 @@ export function ProjectDetailClient({
     leads,
     getProjectById,
     updateProject,
-    addProjectComment,
   } = useStore()
 
   const project = getProjectById(initialProject.id) ?? initialProject
   const [activeTab, setActiveTab] = React.useState<string>("overview")
-  const [newComment, setNewComment] = React.useState("")
   const [taskSearchQuery, setTaskSearchQuery] = React.useState("")
   const [taskStatusFilter, setTaskStatusFilter] = React.useState("all")
   const [addMemberOpen, setAddMemberOpen] = React.useState(false)
@@ -403,14 +399,6 @@ export function ProjectDetailClient({
       return task.status === taskStatusFilter
     })
   }, [projectTasks, taskSearchQuery, taskStatusFilter, todayIso])
-
-  function handleAddComment(e: React.FormEvent) {
-    e.preventDefault()
-    if (!newComment.trim()) return
-    addProjectComment(project.id, newComment.trim())
-    setNewComment("")
-    toast.success("Comment posted to project feed")
-  }
 
   function handleToggleStatus() {
     const next = project.status === "Complete" ? "Progress" : "Complete"
@@ -1270,53 +1258,14 @@ export function ProjectDetailClient({
           />
         </TabsContent>
 
-        {/* TAB 5: ACTIVITY FEED & COMMENT COMPOSER */}
+        {/* TAB 5: ACTIVITY FEED (Read-only project activity tracking) */}
         <TabsContent value="activity" className="space-y-4">
-          {/* Post a Note / Comment Composer */}
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="size-4 text-primary" />
-                <CardTitle className="text-sm font-semibold">
-                  Post Project Note or Update
-                </CardTitle>
-              </div>
-              <CardDescription>
-                Add internal notes, client call updates, or delivery logs directly to this project feed.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleAddComment} className="space-y-3">
-                <Textarea
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="Share a milestone update, client note, or QA review memo..."
-                  className="min-h-[85px] resize-y text-xs sm:text-sm"
-                />
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">
-                    Posting to {project.code} feed as {manager?.name || "Project Lead"}
-                  </span>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={!newComment.trim()}
-                    className="gap-1.5"
-                  >
-                    <Send className="size-3.5" />
-                    Post Update
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-
-          {/* Full Activity Feed Component */}
           <ProjectActivityFeed
             project={project}
             tasks={projectTasks}
             comments={comments}
             files={files}
+            onOpenTask={openTask}
           />
         </TabsContent>
       </Tabs>
