@@ -2,11 +2,7 @@
 
 import * as React from "react"
 import Image from "next/image"
-import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Controller, useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { toast } from "sonner"
 import {
   Check,
@@ -42,6 +38,7 @@ import {
   useTaskDeepLink,
 } from "@/components/delivery/task-detail"
 import { TaskGroupedList } from "@/components/delivery/task-grouped-list"
+import { TaskFormDialog } from "@/components/tasks"
 import {
   AvatarGroup,
   ConfirmDeleteDialog,
@@ -51,7 +48,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   Popover,
   PopoverContent,
@@ -64,16 +60,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { ALL_TASK_PERMISSIONS } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import type { Task, TaskPriority, TaskQaStatus, TaskStatus } from "@/types"
@@ -208,17 +195,6 @@ function getClientViewSnapshot(): TasksViewMode {
 function getServerViewSnapshot(): TasksViewMode {
   return "board"
 }
-
-const createTaskSchema = z.object({
-  title: z.string().min(3, "Task title required"),
-  projectId: z.string().min(1, "Select a project"),
-  priority: z.enum(["Regular", "High", "Urgent"]),
-  assigneeId: z.string().min(1, "Assign a team member"),
-  dueDate: z.string().min(8),
-  clientId: z.string().optional().nullable(),
-  leadId: z.string().optional().nullable(),
-  description: z.string().optional(),
-})
 
 function TasksPageContent() {
   const permissions = ALL_TASK_PERMISSIONS
@@ -384,20 +360,6 @@ function TasksPageContent() {
     setDeleteTarget(null)
   }
 
-  const createForm = useForm<z.infer<typeof createTaskSchema>>({
-    resolver: zodResolver(createTaskSchema),
-    defaultValues: {
-      title: "",
-      projectId: projects[0]?.id ?? "",
-      priority: "High",
-      assigneeId: users[0]?.id ?? "usr-admin",
-      dueDate: "2026-11-20",
-      clientId: "",
-      leadId: "",
-      description: "",
-    },
-  })
-
   const filteredTasks = React.useMemo(
     () =>
       brandFilter === "all"
@@ -419,43 +381,6 @@ function TasksPageContent() {
     }
     return ordered
   }, [viewMode, tasks, filteredTasks])
-
-  function onCreateTask(values: z.infer<typeof createTaskSchema>) {
-    const project =
-      projects.find((p) => p.id === values.projectId) ?? projects[0]
-    if (!project) {
-      toast.error("Please create a project first.")
-      return
-    }
-
-    const code = `TSK-${String(tasks.length + 161).padStart(4, "0")}`
-    const created = createTask({
-      code,
-      title: values.title,
-      description:
-        values.description || `Deliverable for ${project.name}.`,
-      projectId: project.id,
-      projectName: project.name,
-      brandId: project.brandId,
-      brandName: project.brandName,
-      status: "Open",
-      priority: values.priority,
-      assigneeIds: [values.assigneeId],
-      reviewerId: "usr-admin",
-      dueDate: values.dueDate,
-      clientId: values.clientId || null,
-      leadId: values.leadId || null,
-      revisions: [],
-      comments: [],
-      evidenceFiles: [],
-      qaHistory: [],
-      redFlaggedUserIds: [],
-    })
-    toast.success(`Created task ${created.code}`)
-    createForm.reset()
-    setCreateOpen(false)
-    openTask(created.id)
-  }
 
   function handleQuickAddTask(status: TaskStatus, title: string) {
     const preferredProject =
@@ -906,19 +831,7 @@ function TasksPageContent() {
               <Button
                 type="button"
                 size="sm"
-                onClick={() => {
-                  createForm.reset({
-                    title: "",
-                    projectId: projects[0]?.id ?? "",
-                    priority: "High",
-                    assigneeId: users[0]?.id ?? "usr-admin",
-                    dueDate: "2026-11-20",
-                    clientId: "",
-                    leadId: "",
-                    description: "",
-                  })
-                  setCreateOpen(true)
-                }}
+                onClick={() => setCreateOpen(true)}
                 className="gap-1.5"
               >
                 <Plus className="size-4" />
@@ -1536,200 +1449,13 @@ function TasksPageContent() {
         orderedTaskIds={orderedTaskIds}
       />
 
-      {/* Create Task Sheet */}
-      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="overflow-y-auto sm:max-w-lg">
-          <SheetHeader className="border-b border-border pb-3">
-            <SheetTitle>Create Deliverable Task</SheetTitle>
-            <SheetDescription>
-              Assign a scoped task to an engineering or design specialist.
-            </SheetDescription>
-          </SheetHeader>
-          <form
-            onSubmit={createForm.handleSubmit(onCreateTask)}
-            className="space-y-4 p-4"
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="tsk-title">Task Title</Label>
-              <Input
-                id="tsk-title"
-                placeholder="Implement mobile navigation"
-                {...createForm.register("title")}
-              />
-              {createForm.formState.errors.title ? (
-                <p className="text-xs text-destructive">
-                  {createForm.formState.errors.title.message}
-                </p>
-              ) : null}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Project</Label>
-              {projects.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border p-2 text-xs text-muted-foreground">
-                  <Link href="/projects" className="text-primary underline">
-                    Create a project first
-                  </Link>
-                </div>
-              ) : (
-                <Controller
-                  control={createForm.control}
-                  name="projectId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select project" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {projects.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.code} — {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              )}
-              {createForm.formState.errors.projectId ? (
-                <p className="text-xs text-destructive">
-                  {createForm.formState.errors.projectId.message}
-                </p>
-              ) : null}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Priority</Label>
-                <Controller
-                  control={createForm.control}
-                  name="priority"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {TASK_PRIORITIES.map((p) => (
-                          <SelectItem key={p} value={p}>
-                            {p}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Assignee</Label>
-                <Controller
-                  control={createForm.control}
-                  name="assigneeId"
-                  render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select assignee" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {users.map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.name} ({u.role})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="tsk-due">Due Date</Label>
-                <Input
-                  id="tsk-due"
-                  type="date"
-                  {...createForm.register("dueDate")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Client</Label>
-                <Controller
-                  control={createForm.control}
-                  name="clientId"
-                  render={({ field }) => (
-                    <Select
-                      value={field.value || "none"}
-                      onValueChange={(val) => {
-                        const chosen = val === "none" ? "" : val
-                        field.onChange(chosen)
-                        if (chosen) {
-                          const su = signups.find((s) => s.id === chosen)
-                          if (su?.leadId && !createForm.getValues("leadId")) {
-                            createForm.setValue("leadId", su.leadId)
-                          }
-                        }
-                      }}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="No client linked" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No client</SelectItem>
-                        {signups.map((s) => (
-                          <SelectItem key={s.id} value={s.id}>
-                            {s.name} ({s.code})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Lead</Label>
-                <Controller
-                  control={createForm.control}
-                  name="leadId"
-                  render={({ field }) => (
-                    <Select
-                      value={field.value || "none"}
-                      onValueChange={(val) => field.onChange(val === "none" ? "" : val)}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="No lead linked" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No lead</SelectItem>
-                        {leads.map((l) => (
-                          <SelectItem key={l.id} value={l.id}>
-                            {l.name} ({l.company || l.code})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="tsk-desc">Description</Label>
-              <Textarea
-                id="tsk-desc"
-                rows={3}
-                {...createForm.register("description")}
-              />
-            </div>
-            <SheetFooter className="px-0 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCreateOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={projects.length === 0}>
-                Create Task
-              </Button>
-            </SheetFooter>
-          </form>
-        </SheetContent>
-      </Sheet>
+      {/* Create Task Dialog (same as Project View, with searchable Project selector) */}
+      <TaskFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        mode="create"
+        scope="all"
+      />
 
       <ConfirmDeleteDialog
         open={Boolean(deleteTarget)}

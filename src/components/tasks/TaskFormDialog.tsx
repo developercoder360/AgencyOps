@@ -262,6 +262,7 @@ function TaskFormDialogInner({
   const defaultProjectId = React.useMemo(() => {
     if (mode === "edit" && task) return task.projectId
     if (scope === "project" && scopeId) return scopeId
+    if (scope === "all") return ""
     return availableProjects[0]?.id ?? projects[0]?.id ?? ""
   }, [mode, task, scope, scopeId, availableProjects, projects])
 
@@ -495,7 +496,8 @@ function TaskFormDialogInner({
           ? clientProfile.leadId ?? null
           : null
 
-      const nextStatus = canManageStatus ? status : "Open"
+      const nextStatus: TaskStatus = "Open"
+      const nowIso = new Date().toISOString()
       const created = createTask({
         code,
         title: trimmedTitle,
@@ -511,9 +513,8 @@ function TaskFormDialogInner({
         assigneeIds: finalAssignees,
         memberIds: finalAssignees,
         reviewerId: chosenProject.managerId || users[0]?.id || "usr-admin",
-        startDate,
+        startDate: nowIso,
         dueDate,
-        completedAt: nextStatus === "Complete" ? todayIso : undefined,
         clientId: clientMatch,
         leadId: leadMatch,
       })
@@ -572,91 +573,110 @@ function TaskFormDialogInner({
           />
         </div>
 
-        {/* Searchable Project (max 5) & Priority */}
+        {/* Searchable Project (read-only in project view) & Priority */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="task-form-project">Project</Label>
-            <Popover
-              open={projectPopoverOpen}
-              onOpenChange={setProjectPopoverOpen}
-            >
-              <PopoverTrigger asChild>
-                <Button
-                  id="task-form-project"
-                  type="button"
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={projectPopoverOpen}
-                  disabled={projectLocked}
-                  className="w-full justify-between px-3 font-normal"
-                >
-                  <span className="truncate">
-                    {selectedProject
-                      ? `${selectedProject.code} — ${selectedProject.name}`
-                      : "Select project"}
-                  </span>
-                  <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 p-2">
-                <div className="space-y-2">
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={projectSearch}
-                      onChange={(e) => setProjectSearch(e.target.value)}
-                      placeholder="Search projects..."
-                      aria-label="Search projects"
-                      className="h-8 pl-8 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-0.5">
-                    {visibleProjects.length === 0 ? (
-                      <div className="py-4 text-center text-xs text-muted-foreground">
-                        No matching projects.
+            {projectLocked ? (
+              <div
+                id="task-form-project"
+                aria-readonly="true"
+                className="flex h-9 w-full items-center rounded-md border border-border bg-muted/40 px-3 text-sm text-foreground"
+              >
+                <span className="truncate">
+                  {selectedProject
+                    ? `${selectedProject.code} — ${selectedProject.name}`
+                    : "Current project"}
+                </span>
+              </div>
+            ) : (
+              <Popover
+                open={projectPopoverOpen}
+                onOpenChange={setProjectPopoverOpen}
+              >
+                <PopoverTrigger asChild>
+                  <Button
+                    id="task-form-project"
+                    type="button"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={projectPopoverOpen}
+                    className="w-full justify-between px-3 font-normal"
+                  >
+                    <span className="truncate">
+                      {selectedProject
+                        ? `${selectedProject.code} — ${selectedProject.name}`
+                        : "Search & select project..."}
+                    </span>
+                    <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-80 p-2">
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={projectSearch}
+                        onChange={(e) => setProjectSearch(e.target.value)}
+                        placeholder="Search projects by code, name, or brand..."
+                        aria-label="Search projects"
+                        className="h-8 pl-8 text-xs"
+                        autoFocus
+                      />
+                    </div>
+                    <div className="space-y-0.5">
+                      {visibleProjects.length === 0 ? (
+                        <div className="py-4 text-center text-xs text-muted-foreground">
+                          No matching projects.
+                        </div>
+                      ) : (
+                        visibleProjects.map((p) => {
+                          const isSelected = p.id === projectId
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setProjectId(p.id)
+                                setProjectPopoverOpen(false)
+                                setProjectSearch("")
+                                if (error) setError(null)
+                              }}
+                              className={cn(
+                                "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted cursor-pointer",
+                                isSelected &&
+                                  "bg-primary/10 font-medium text-primary"
+                              )}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate">
+                                  <span className="font-mono font-semibold">
+                                    {p.code}
+                                  </span>{" "}
+                                  — {p.name}
+                                </div>
+                                <div className="truncate text-[10px] text-muted-foreground">
+                                  {p.brandName}
+                                </div>
+                              </div>
+                              {isSelected && (
+                                <Check className="size-3.5 shrink-0" />
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                    {matchingProjects.length > MAX_VISIBLE_OPTIONS && (
+                      <div className="border-t border-border px-1 pt-1.5 text-[10px] text-muted-foreground">
+                        Showing {MAX_VISIBLE_OPTIONS} of{" "}
+                        {matchingProjects.length} projects — type to filter
                       </div>
-                    ) : (
-                      visibleProjects.map((p) => {
-                        const isSelected = p.id === projectId
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              setProjectId(p.id)
-                              setProjectPopoverOpen(false)
-                            }}
-                            className={cn(
-                              "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted",
-                              isSelected && "bg-primary/10 font-medium text-primary"
-                            )}
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate">
-                                <span className="font-mono font-semibold">
-                                  {p.code}
-                                </span>{" "}
-                                — {p.name}
-                              </div>
-                              <div className="truncate text-[10px] text-muted-foreground">
-                                {p.brandName}
-                              </div>
-                            </div>
-                            {isSelected && <Check className="size-3.5 shrink-0" />}
-                          </button>
-                        )
-                      })
                     )}
                   </div>
-                  {matchingProjects.length > MAX_VISIBLE_OPTIONS && (
-                    <div className="border-t border-border px-1 pt-1.5 text-[10px] text-muted-foreground">
-                      Showing {MAX_VISIBLE_OPTIONS} of {matchingProjects.length}{" "}
-                      projects — type to filter
-                    </div>
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
+                </PopoverContent>
+              </Popover>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -684,45 +704,49 @@ function TaskFormDialogInner({
           </div>
         </div>
 
-        {/* Status & Dates (with Complete Date in Edit mode) */}
+        {/* Dates (Due Date in Create mode; Status, Start Date, Due Date, Complete Date in Edit mode) */}
         <div
           className={cn(
             "grid grid-cols-1 gap-3",
-            mode === "edit" ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+            mode === "edit" ? "sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-1"
           )}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor="task-form-status">Status</Label>
-            <Select
-              value={status}
-              onValueChange={(v) => {
-                const next = v as TaskStatus
-                setStatus(next)
-                if (next === "Complete" && !completedAt) {
-                  setCompletedAt(todayIso)
-                }
-              }}
-              disabled={!canManageStatus}
-            >
-              <SelectTrigger id="task-form-status" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {TASK_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {mode === "edit" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="task-form-status">Status</Label>
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  const next = v as TaskStatus
+                  setStatus(next)
+                  if (next === "Complete" && !completedAt) {
+                    setCompletedAt(todayIso)
+                  }
+                }}
+                disabled={!canManageStatus}
+              >
+                <SelectTrigger id="task-form-status" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASK_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
 
-          <DatePickerField
-            id="task-form-start"
-            label="Start Date"
-            value={startDate}
-            onChange={setStartDate}
-          />
+          {mode === "edit" ? (
+            <DatePickerField
+              id="task-form-start"
+              label="Start Date"
+              value={startDate}
+              onChange={setStartDate}
+            />
+          ) : null}
 
           <DatePickerField
             id="task-form-due"

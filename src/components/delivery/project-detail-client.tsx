@@ -28,6 +28,7 @@ import {
   ExternalLink,
   FolderKanban,
   Mail,
+  Pencil,
   Phone,
   ShieldCheck,
   User,
@@ -40,6 +41,7 @@ import {
   useTaskDeepLink,
 } from "@/components/delivery/task-detail"
 import { ProjectActivityFeed } from "@/components/delivery/project-activity-feed"
+import { ProjectFormSheet } from "@/components/delivery/project-form-sheet"
 import { FilesTab } from "@/components/files"
 import { LeadDetailSheet } from "@/components/leads/lead-detail-sheet"
 import { RichTextViewer, isEmpty } from "@/components/rich-text"
@@ -105,6 +107,7 @@ export function ProjectDetailClient({
   const [memberViewMode, setMemberViewMode] = React.useState<"list" | "chips">("list")
   const [allMembersModalOpen, setAllMembersModalOpen] = React.useState(false)
   const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
+  const [editProjectOpen, setEditProjectOpen] = React.useState(false)
   const [removeMemberTarget, setRemoveMemberTarget] = React.useState<{
     id: string
     name: string
@@ -499,6 +502,16 @@ export function ProjectDetailClient({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditProjectOpen(true)}
+              className="gap-1.5"
+            >
+              <Pencil className="size-3.5" />
+              Edit Project
+            </Button>
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link href="/projects">
                 <ArrowLeft className="size-4" />
@@ -1498,6 +1511,13 @@ export function ProjectDetailClient({
           handleRemoveMember(removeMemberTarget.id)
           setRemoveMemberTarget(null)
         }}
+      />
+
+      {/* Edit Project Sheet */}
+      <ProjectFormSheet
+        open={editProjectOpen}
+        onOpenChange={setEditProjectOpen}
+        editingProject={project}
       />
 
       {/* Lead Detail Drawer (opens in-place without navigating away) */}
