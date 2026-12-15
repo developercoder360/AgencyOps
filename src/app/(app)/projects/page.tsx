@@ -3,6 +3,7 @@
 import { DatePicker } from "@/components/ui/date-picker"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import Image from "next/image"
 import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -86,7 +87,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import { Textarea } from "@/components/ui/textarea"
+import { RichTextEditorSkeleton, isEmpty } from "@/components/rich-text"
+
+const RichTextEditor = dynamic(
+  () => import("@/components/rich-text").then((m) => m.RichTextEditor),
+  { ssr: false, loading: () => <RichTextEditorSkeleton /> }
+)
 import { formatUsdEquivalent } from "@/lib/currency"
 import { useStore } from "@/lib/store"
 import { TEAM_AND_PROJECT_TYPES, type Project, type ProjectStatus, type Task } from "@/types"
@@ -531,8 +537,9 @@ export default function ProjectsPage() {
             ? 100
             : editingProject.progress,
         description:
-          values.description ||
-          `Delivery for ${values.clientCompany}.`,
+          values.description && !isEmpty(values.description)
+            ? values.description
+            : `Delivery for ${values.clientCompany}.`,
       })
       toast.success(`Updated project ${editingProject.code}`)
     } else {
@@ -559,8 +566,9 @@ export default function ProjectsPage() {
         managerId: users[0]?.id ?? "usr-admin",
         memberIds: users.slice(0, 3).map((u) => u.id),
         description:
-          values.description ||
-          `Delivery for ${values.clientCompany}.`,
+          values.description && !isEmpty(values.description)
+            ? values.description
+            : `Delivery for ${values.clientCompany}.`,
         files: [],
         comments: [],
       })
@@ -1218,11 +1226,22 @@ export default function ProjectsPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="prj-desc">Description</Label>
-              <Textarea
-                id="prj-desc"
-                rows={3}
-                placeholder="Project scope and deliverables..."
-                {...form.register("description")}
+              <Controller
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <RichTextEditor
+                    id="prj-desc"
+                    value={field.value ?? ""}
+                    onChange={(out) => field.onChange(String(out))}
+                    format="html"
+                    variant="full"
+                    minHeight="120px"
+                    maxHeight="240px"
+                    placeholder="Project scope and deliverables..."
+                    ariaLabel="Project description"
+                  />
+                )}
               />
             </div>
 

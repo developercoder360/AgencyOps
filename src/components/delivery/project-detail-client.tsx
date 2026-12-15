@@ -42,7 +42,8 @@ import {
 } from "@/components/delivery/task-detail"
 import { ProjectActivityFeed } from "@/components/delivery/project-activity-feed"
 import { FilesTab } from "@/components/files"
-import { TasksTab, type TaskStatusFilter } from "@/components/tasks"
+import { RichTextViewer, isEmpty } from "@/components/rich-text"
+import { ProjectTasksView, type TaskStatusFilter } from "@/components/tasks"
 import { getClientDetailHref } from "@/lib/files/client-resolver"
 import {
   AvatarGroup,
@@ -280,6 +281,16 @@ export function ProjectDetailClient({
 
   const taskMetricPills = React.useMemo(
     () => [
+      {
+        key: "all",
+        label: "All",
+        count: taskStats.total,
+        title: "Show All Tasks",
+        labelClass: "text-primary font-medium",
+        countClass: "text-primary",
+        boxClass:
+          "border-primary/30 bg-primary/5 hover:border-primary/60 hover:bg-primary/10",
+      },
       {
         key: "Open",
         label: "Open",
@@ -570,20 +581,8 @@ export function ProjectDetailClient({
             <span className="text-xs font-medium text-muted-foreground">
               Task Workflow Breakdown
             </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-foreground gap-0.5"
-              onClick={() => {
-                setActiveTab("tasks")
-                setTaskStatusFilter("all")
-              }}
-            >
-              All {taskStats.total} Tasks
-              <ChevronRight className="size-3" />
-            </Button>
           </div>
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:grid-cols-7">
+          <div className="mt-2.5 grid grid-cols-4 gap-1.5 sm:grid-cols-8">
             {taskMetricPills.map((item) => {
               const isSelectedFilter =
                 activeTab === "tasks" && taskStatusFilter === item.key
@@ -779,10 +778,11 @@ export function ProjectDetailClient({
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {/* Scope / Description */}
-                  {project.description && (
-                    <p className="text-sm leading-relaxed text-muted-foreground whitespace-pre-line">
-                      {project.description}
-                    </p>
+                  {project.description && !isEmpty(project.description) && (
+                    <RichTextViewer
+                      value={project.description}
+                      className="text-sm leading-relaxed text-muted-foreground"
+                    />
                   )}
 
                   {/* 3-Column Specifications Grid */}
@@ -1252,13 +1252,12 @@ export function ProjectDetailClient({
         </TabsContent>
 
         {/* TAB 2: TASKS */}
-        {/* TAB 2: TASKS */}
         <TabsContent value="tasks" className="space-y-4">
-          <TasksTab
-            scope="project"
-            scopeId={project.id}
+          <ProjectTasksView
+            projectId={project.id}
+            statusFilter={taskStatusFilter as TaskStatusFilter}
+            onStatusFilterChange={setTaskStatusFilter}
             onOpenTask={openTask}
-            initialStatusFilter={taskStatusFilter as TaskStatusFilter}
           />
         </TabsContent>
 

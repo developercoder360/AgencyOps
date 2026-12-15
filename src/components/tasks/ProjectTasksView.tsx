@@ -1,0 +1,1315 @@
+"use client"
+
+import * as React from "react"
+import type { ColumnDef } from "@tanstack/react-table"
+import { toast } from "sonner"
+import {
+  Check,
+  Clock,
+  Eye,
+  Flag,
+  Kanban,
+  List,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Table2,
+  Trash2,
+  X,
+} from "lucide-react"
+import {
+  DataTable,
+  DataTableColumnHeader,
+} from "@/components/data-table"
+import {
+  getEffectiveQaStatus,
+  getTodayIsoFromNow,
+  PRIORITY_META,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  useClientNow,
+} from "@/components/delivery/task-detail"
+import { TaskGroupedList } from "@/components/delivery/task-grouped-list"
+import {
+  AvatarGroup,
+  ConfirmDeleteDialog,
+  StatusBadge,
+} from "@/components/shared"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { ALL_TASK_PERMISSIONS } from "@/lib/permissions"
+import { useStore } from "@/lib/store"
+import type {
+  Task,
+  TaskPriority,
+  TaskQaStatus,
+  TaskStatus,
+  TasksViewMode,
+} from "@/types"
+import { cn } from "cn"
+import { TaskFormDialog } from "./TaskFormDialog"
+import type { TaskStatusFilter } from "./TasksTab"
+
+const QA_STATUS_META: Record<
+  TaskQaStatus,
+  { classes: string; dotClass: string }
+> = {
+  "QA Pass": {
+    classes:
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    dotClass: "bg-emerald-500",
+  },
+  "QA Failed": {
+    classes:
+      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+    dotClass: "bg-rose-500",
+  },
+  "Under QA Review": {
+    classes:
+      "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
+    dotClass: "bg-violet-500",
+  },
+  "Not Reviewed": {
+    classes:
+      "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-400 dark:border-slate-500/30",
+    dotClass: "bg-slate-400",
+  },
+}
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
+
+function formatDateTimeParts(
+  value?: string | null,
+  fallbackTime?: string
+): { date: string; time?: string } | null {
+  if (!value) return null
+  const datePart = value.slice(0, 10)
+  const parts = datePart.split("-")
+  let formattedDate = datePart
+  if (parts.length === 3) {
+    const monthIdx = parseInt(parts[1], 10) - 1
+    const day = parseInt(parts[2], 10)
+    if (monthIdx >= 0 && monthIdx < 12 && !Number.isNaN(day)) {
+      formattedDate = `${MONTH_NAMES[monthIdx]} ${day}, ${parts[0]}`
+    }
+  }
+
+  let formattedTime: string | undefined = fallbackTime
+  const timeMatch = value.match(/[T ](\d{2}):(\d{2})/)
+  if (timeMatch) {
+    const hours24 = parseInt(timeMatch[1], 10)
+    const minutes = timeMatch[2]
+    if (!Number.isNaN(hours24)) {
+      const period = hours24 >= 12 ? "PM" : "AM"
+      const hours12 = hours24 % 12 || 12
+      formattedTime = `${hours12}:${minutes} ${period}`
+    }
+  }
+
+  return { date: formattedDate, time: formattedTime }
+}
+
+function getTaskStartDateTime(task: Task): string | null {
+  const base = task.startDate || task.createdAt
+  if (!base) return null
+  if (/[T ]\d{2}:\d{2}/.test(base)) return base
+  const createdAct = (task.activity ?? []).find((a) =>
+    a.action?.toLowerCase().includes("created")
+  )
+  if (createdAct?.timestamp && /[T ]\d{2}:\d{2}/.test(createdAct.timestamp)) {
+    const timePart = createdAct.timestamp.slice(10)
+    return `${base.slice(0, 10)}${timePart}`
+  }
+  return base
+}
+
+function getTaskCompletedDate(task: Task): string | null {
+  if (task.completedAt) return task.completedAt
+  const passQa = task.qaHistory?.find((q) => q.outcome === "Pass")
+  if (passQa?.timestamp) return passQa.timestamp
+  const completeActivity = (task.activity ?? []).find(
+    (a) =>
+      a.field?.toLowerCase() === "status" &&
+      (a.toValue === "Complete" || a.toValue?.toLowerCase() === "complete")
+  )
+  if (completeActivity?.timestamp) return completeActivity.timestamp
+  if (task.status === "Complete") {
+    return task.dueDate || task.createdAt
+  }
+  return null
+}
+
+interface ProjectTasksViewProps {
+  projectId: string
+  statusFilter: TaskStatusFilter
+  onStatusFilterChange: (next: TaskStatusFilter) => void
+  onOpenTask: (taskId: string) => void
+}
+
+export function ProjectTasksView({
+  projectId,
+  statusFilter,
+  onStatusFilterChange,
+  onOpenTask,
+}: ProjectTasksViewProps) {
+  const permissions = ALL_TASK_PERMISSIONS
+  const {
+    tasks,
+    projects,
+    brands,
+    users,
+    signups,
+    leads,
+    createTask,
+    deleteTask,
+  } = useStore()
+
+  const nowMs = useClientNow()
+  const todayIso = React.useMemo(() => getTodayIsoFromNow(nowMs), [nowMs])
+
+  const [viewMode, setViewMode] = React.useState<TasksViewMode>("table")
+  const [createOpen, setCreateOpen] = React.useState(false)
+  const [deleteTarget, setDeleteTarget] = React.useState<Task | null>(null)
+
+  // Extra filters (matching /tasks Filters popover, without Project & Status filters)
+  const [tableUserIds, setTableUserIds] = React.useState<string[]>([])
+  const [tableBrandIds, setTableBrandIds] = React.useState<string[]>([])
+  const [tableQaStatuses, setTableQaStatuses] = React.useState<TaskQaStatus[]>([])
+  const [tablePriorities, setTablePriorities] = React.useState<TaskPriority[]>([])
+  const [hasRevisionOnly, setHasRevisionOnly] = React.useState(false)
+  const [noTeamMembersOnly, setNoTeamMembersOnly] = React.useState(false)
+  const [userFilterQuery, setUserFilterQuery] = React.useState("")
+  const [brandFilterQuery, setBrandFilterQuery] = React.useState("")
+
+  const project = React.useMemo(
+    () => projects.find((p) => p.id === projectId) ?? null,
+    [projects, projectId]
+  )
+
+  const activeExtraFilterCount =
+    tableUserIds.length +
+    tableBrandIds.length +
+    tableQaStatuses.length +
+    tablePriorities.length +
+    (hasRevisionOnly ? 1 : 0) +
+    (noTeamMembersOnly ? 1 : 0)
+
+  const resetExtraTableFilters = React.useCallback(() => {
+    setTableUserIds([])
+    setTableBrandIds([])
+    setTableQaStatuses([])
+    setTablePriorities([])
+    setHasRevisionOnly(false)
+    setNoTeamMembersOnly(false)
+    setUserFilterQuery("")
+    setBrandFilterQuery("")
+  }, [])
+
+  const matchedFilterUsers = React.useMemo(() => {
+    const q = userFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return users
+      .filter(
+        (u) =>
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.role.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+  }, [users, userFilterQuery])
+
+  const matchedFilterBrands = React.useMemo(() => {
+    const q = brandFilterQuery.trim().toLowerCase()
+    if (!q) return []
+    return brands
+      .filter((b) => b.name.toLowerCase().includes(q))
+      .slice(0, 8)
+  }, [brands, brandFilterQuery])
+
+  // All tasks belonging to this project (for status pill counts)
+  const projectTasks = React.useMemo(
+    () => tasks.filter((t) => t.projectId === projectId),
+    [tasks, projectId]
+  )
+
+  const statusCounts = React.useMemo(() => {
+    let open = 0
+    let inProgress = 0
+    let qaReview = 0
+    let completed = 0
+    let overdue = 0
+    for (const t of projectTasks) {
+      if (t.status === "Open") open++
+      else if (t.status === "Progress") inProgress++
+      else if (t.status === "QA Review") qaReview++
+      else if (t.status === "Complete") completed++
+      if (t.status !== "Complete" && Boolean(t.dueDate) && t.dueDate < todayIso) {
+        overdue++
+      }
+    }
+    return { open, inProgress, qaReview, completed, overdue }
+  }, [projectTasks, todayIso])
+
+  // Project-scoped tasks filtered by statusFilter
+  const scopedTasks = React.useMemo(() => {
+    return projectTasks.filter((t) => {
+      if (statusFilter === "overdue") {
+        return t.status !== "Complete" && Boolean(t.dueDate) && t.dueDate < todayIso
+      }
+      if (statusFilter === "flagged") {
+        return (t.redFlaggedUserIds?.length ?? 0) > 0
+      }
+      if (statusFilter !== "all" && t.status !== statusFilter) {
+        return false
+      }
+      return true
+    })
+  }, [projectTasks, statusFilter, todayIso])
+
+  const tableTasks = React.useMemo(() => {
+    return scopedTasks.filter((t) => {
+      if (tableUserIds.length > 0) {
+        const memberIdSet = new Set([
+          ...t.assigneeIds,
+          ...(t.memberIds ?? []),
+        ])
+        if (!tableUserIds.some((uid) => memberIdSet.has(uid))) return false
+      }
+      if (tableBrandIds.length > 0 && !tableBrandIds.includes(t.brandId)) {
+        return false
+      }
+      if (
+        tableQaStatuses.length > 0 &&
+        !tableQaStatuses.includes(getEffectiveQaStatus(t))
+      ) {
+        return false
+      }
+      if (
+        tablePriorities.length > 0 &&
+        !tablePriorities.includes(t.priority)
+      ) {
+        return false
+      }
+      if (hasRevisionOnly && (t.revisions?.length ?? 0) === 0) {
+        return false
+      }
+      if (noTeamMembersOnly) {
+        const memberCount = new Set([
+          ...t.assigneeIds,
+          ...(t.memberIds ?? []),
+        ]).size
+        if (memberCount > 0) return false
+      }
+      return true
+    })
+  }, [
+    scopedTasks,
+    tableUserIds,
+    tableBrandIds,
+    tableQaStatuses,
+    tablePriorities,
+    hasRevisionOnly,
+    noTeamMembersOnly,
+  ])
+
+  const promptDelete = React.useCallback((task: Task) => {
+    setDeleteTarget(task)
+  }, [])
+
+  function handleQuickAddTask(status: TaskStatus, title: string) {
+    if (!project) return
+    const code = `TSK-${String(tasks.length + 1001)}`
+    const created = createTask({
+      code,
+      title,
+      description: `Deliverable task for ${project.name}.`,
+      projectId: project.id,
+      projectName: project.name,
+      brandId: project.brandId,
+      brandName: project.brandName,
+      status,
+      priority: "Regular",
+      assigneeIds: users[0] ? [users[0].id] : [],
+      reviewerId:
+        users.find((u) => u.role === "QA Reviewer")?.id ??
+        users[0]?.id ??
+        "usr-qa",
+      dueDate: project.deadline || todayIso,
+      revisions: [],
+      comments: [],
+      evidenceFiles: [],
+      qaHistory: [],
+      redFlaggedUserIds: [],
+      clientId: null,
+      leadId: project.leadId ?? null,
+    })
+    toast.success(`Created ${created.code} in ${status}`)
+  }
+
+  const columns = React.useMemo<ColumnDef<Task>[]>(
+    () => [
+      {
+        accessorKey: "code",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Code" />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs font-semibold text-primary">
+            {row.original.code}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "title",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Task" />
+        ),
+        cell: ({ row }) => {
+          const revs = row.original.revisions || []
+          const openRevisions = revs.filter(
+            (r) => r.status !== "approved" && r.status !== "rejected"
+          ).length
+          const redrawCount = revs.filter((r) => r.type === "redraw").length
+          const commentCount = row.original.comments?.length ?? 0
+
+          return (
+            <div className="max-w-[280px] space-y-1">
+              <div className="truncate font-medium text-foreground">
+                {row.original.title}
+              </div>
+              <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
+                <span
+                  title={`${revs.length} revisions (${openRevisions} open)${redrawCount > 0 ? ` · ${redrawCount} Re-Draw` : ""}`}
+                  className={cn(
+                    "inline-flex items-center gap-1",
+                    openRevisions > 0 &&
+                      "font-medium text-amber-600 dark:text-amber-400"
+                  )}
+                >
+                  <RotateCcw className="size-3 shrink-0" />
+                  <span>
+                    {openRevisions > 0
+                      ? `${openRevisions}/${revs.length}`
+                      : revs.length}
+                  </span>
+                  {redrawCount > 0 ? (
+                    <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                      · {redrawCount} RD
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  title={`${commentCount} comments`}
+                  className="inline-flex items-center gap-1"
+                >
+                  <MessageSquare className="size-3 shrink-0" />
+                  <span>{commentCount}</span>
+                </span>
+              </div>
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+      },
+      {
+        id: "qaStatus",
+        accessorFn: (row) => getEffectiveQaStatus(row),
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="QA Status" />
+        ),
+        cell: ({ row }) => {
+          const qaStatus = getEffectiveQaStatus(row.original)
+          const meta = QA_STATUS_META[qaStatus]
+          return (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+                meta.classes
+              )}
+            >
+              <span
+                className={cn("size-1.5 shrink-0 rounded-full", meta.dotClass)}
+              />
+              {qaStatus}
+            </span>
+          )
+        },
+      },
+      {
+        accessorKey: "priority",
+        header: "Priority",
+        cell: ({ row }) => (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+            <Flag
+              className={cn(
+                "size-3.5",
+                PRIORITY_META[row.original.priority].flagClass
+              )}
+            />
+            {row.original.priority}
+          </span>
+        ),
+      },
+      {
+        id: "members",
+        accessorFn: (row) => {
+          const memberIdSet = new Set([
+            ...row.assigneeIds,
+            ...(row.memberIds ?? []),
+          ])
+          const people = users.filter((u) => memberIdSet.has(u.id))
+          return people.length > 0
+            ? people.map((u) => u.name).join(", ")
+            : "Unassigned"
+        },
+        getUniqueValues: (row) =>
+          Array.from(new Set([...row.assigneeIds, ...(row.memberIds ?? [])])),
+        header: "Members",
+        enableGlobalFilter: false,
+        filterFn: (row, _columnId, filterValue: string[]) => {
+          if (!Array.isArray(filterValue) || filterValue.length === 0) {
+            return true
+          }
+          const memberIdSet = new Set([
+            ...row.original.assigneeIds,
+            ...(row.original.memberIds ?? []),
+          ])
+          return filterValue.some((userId) => memberIdSet.has(userId))
+        },
+        cell: ({ row }) => {
+          const memberIdSet = new Set([
+            ...row.original.assigneeIds,
+            ...(row.original.memberIds ?? []),
+          ])
+          const people = users.filter((u) => memberIdSet.has(u.id))
+          return (
+            <div className="flex items-center gap-2">
+              {people.length > 0 ? (
+                <AvatarGroup people={people} max={3} />
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  Unassigned
+                </span>
+              )}
+              {row.original.redFlaggedUserIds.length > 0 ? (
+                <Flag
+                  className="size-3.5 text-rose-600 dark:text-rose-400"
+                  aria-label="Has QA red flag"
+                />
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        id: "startDate",
+        accessorFn: (row) => row.startDate || row.createdAt || "",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Start Date" />
+        ),
+        cell: ({ row }) => {
+          const parts = formatDateTimeParts(
+            getTaskStartDateTime(row.original),
+            "9:00 AM"
+          )
+          if (!parts) {
+            return <span className="text-xs text-muted-foreground">—</span>
+          }
+          return (
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div className="font-medium text-foreground">{parts.date}</div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: "dueDate",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Deadline" />
+        ),
+        cell: ({ row }) => {
+          const overdue =
+            row.original.status !== "Complete" &&
+            row.original.dueDate < todayIso
+          const parts = formatDateTimeParts(row.original.dueDate, "11:59 PM")
+          if (!parts) {
+            return <span className="text-xs text-muted-foreground">—</span>
+          }
+          return (
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div
+                className={cn(
+                  "font-medium",
+                  overdue
+                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                    : "text-foreground"
+                )}
+              >
+                {parts.date}
+              </div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        id: "completedOn",
+        accessorFn: (row) => getTaskCompletedDate(row) ?? "",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Completed On" />
+        ),
+        cell: ({ row }) => {
+          const parts = formatDateTimeParts(
+            getTaskCompletedDate(row.original),
+            "5:00 PM"
+          )
+          if (!parts) {
+            return <span className="text-xs text-muted-foreground/60">—</span>
+          }
+          return (
+            <div className="whitespace-nowrap text-xs leading-tight tabular-nums">
+              <div className="font-medium text-emerald-600 dark:text-emerald-400">
+                {parts.date}
+              </div>
+              {parts.time ? (
+                <div className="text-[11px] text-muted-foreground">
+                  {parts.time}
+                </div>
+              ) : null}
+            </div>
+          )
+        },
+      },
+      {
+        id: "actions",
+        header: "",
+        enableHiding: false,
+        cell: ({ row }) => (
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="gap-1"
+              onClick={(e) => {
+                e.stopPropagation()
+                onOpenTask(row.original.id)
+              }}
+            >
+              <Eye className="size-3.5" />
+              View
+            </Button>
+            {permissions.canDeleteOrMove ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  promptDelete(row.original)
+                }}
+                className="gap-1 text-destructive hover:bg-destructive/10"
+                aria-label={`Delete ${row.original.code}`}
+                title="Delete task"
+              >
+                <Trash2 className="size-3.5" />
+                Delete
+              </Button>
+            ) : null}
+          </div>
+        ),
+      },
+    ],
+    [users, promptDelete, todayIso, onOpenTask, permissions.canDeleteOrMove]
+  )
+
+  return (
+    <div className="space-y-4">
+      {/* Top Bar: Quick Status Pills + View Switcher + New Task */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-label="Filter by task status"
+          className="inline-flex flex-wrap items-center rounded-lg border border-border bg-muted/60 p-0.5"
+        >
+          {(
+            [
+              { id: "all", label: "All", count: projectTasks.length },
+              { id: "Open", label: "Open", count: statusCounts.open },
+              {
+                id: "Progress",
+                label: "In Progress",
+                count: statusCounts.inProgress,
+              },
+              { id: "QA Review", label: "QA", count: statusCounts.qaReview },
+              {
+                id: "Complete",
+                label: "Complete",
+                count: statusCounts.completed,
+              },
+              { id: "overdue", label: "Overdue", count: statusCounts.overdue },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onStatusFilterChange(opt.id)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                statusFilter === opt.id
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span>{opt.label}</span>
+              <span className="rounded-full bg-muted px-1.5 py-0.2 text-[10px] tabular-nums">
+                {opt.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Task view mode"
+            className="flex items-center rounded-lg border border-border bg-background p-0.5"
+          >
+            <Button
+              type="button"
+              size="xs"
+              variant={viewMode === "board" ? "default" : "ghost"}
+              onClick={() => setViewMode("board")}
+              aria-pressed={viewMode === "board"}
+              className="gap-1"
+            >
+              <Kanban className="size-3.5" />
+              Board
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={viewMode === "list" ? "default" : "ghost"}
+              onClick={() => setViewMode("list")}
+              aria-pressed={viewMode === "list"}
+              className="gap-1"
+            >
+              <List className="size-3.5" />
+              List
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={viewMode === "table" ? "default" : "ghost"}
+              onClick={() => setViewMode("table")}
+              aria-pressed={viewMode === "table"}
+              className="gap-1"
+            >
+              <Table2 className="size-3.5" />
+              Table
+            </Button>
+          </div>
+
+          {permissions.canCreateTask ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+              className="gap-1.5"
+            >
+              <Plus className="size-4" />
+              New Task
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Views matching /tasks */}
+      {viewMode === "board" ? (
+        <div className="overflow-x-auto pb-2">
+          <div className="grid min-w-[1520px] grid-cols-6 gap-3.5">
+            {TASK_STATUSES.map((colStatus) => {
+              const colTasks = tableTasks.filter((t) => t.status === colStatus)
+              return (
+                <div
+                  key={colStatus}
+                  className="flex flex-col rounded-xl border border-border bg-muted/40 p-2.5"
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+                    <StatusBadge status={colStatus} />
+                    <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground ring-1 ring-border">
+                      {colTasks.length}
+                    </span>
+                  </div>
+
+                  <div className="pr-1">
+                    <div className="space-y-2">
+                      {colTasks.map((task) => {
+                        const assignees = users.filter((u) =>
+                          task.assigneeIds.includes(u.id)
+                        )
+                        const revs = task.revisions || []
+                        const openRevisions = revs.filter(
+                          (r) =>
+                            r.status !== "approved" && r.status !== "rejected"
+                        ).length
+                        const redrawCount = revs.filter(
+                          (r) => r.type === "redraw"
+                        ).length
+                        const overdue =
+                          task.status !== "Complete" && task.dueDate < todayIso
+                        const pMeta = PRIORITY_META[task.priority]
+
+                        return (
+                          <button
+                            key={task.id}
+                            type="button"
+                            onClick={() => onOpenTask(task.id)}
+                            className="w-full space-y-2 rounded-lg border border-border bg-card p-2.5 text-left shadow-2xs transition-all hover:border-primary/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="font-mono text-[11px] font-semibold text-primary">
+                                {task.code}
+                              </span>
+                              <span
+                                title={`${task.priority} priority`}
+                                className={cn(
+                                  "inline-flex items-center gap-1 text-[10px] font-medium",
+                                  pMeta.flagClass
+                                )}
+                              >
+                                <Flag className="size-3" />
+                                <span>{task.priority}</span>
+                              </span>
+                            </div>
+
+                            <div className="line-clamp-2 text-xs font-semibold leading-snug text-foreground">
+                              {task.title}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="truncate text-[11px] text-muted-foreground">
+                                {task.brandName}
+                                {(() => {
+                                  if (task.clientId) {
+                                    const c = signups.find(
+                                      (s) => s.id === task.clientId
+                                    )
+                                    return c ? ` · ${c.name}` : ""
+                                  }
+                                  if (task.leadId) {
+                                    const l = leads.find(
+                                      (x) => x.id === task.leadId
+                                    )
+                                    return l ? ` · ${l.name}` : ""
+                                  }
+                                  return ""
+                                })()}
+                              </span>
+                              {task.redFlaggedUserIds.length > 0 ? (
+                                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                                  <Flag className="size-2.5" />
+                                  Flag
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+                              <AvatarGroup people={assignees} max={2} />
+                              <div className="flex shrink-0 items-center gap-2 text-[11px] whitespace-nowrap text-muted-foreground">
+                                <span
+                                  title={`${revs.length} revisions (${openRevisions} open)${redrawCount > 0 ? ` · ${redrawCount} Re-Draw` : ""}`}
+                                  className={cn(
+                                    "inline-flex items-center gap-0.5 tabular-nums",
+                                    openRevisions > 0
+                                      ? "font-medium text-amber-600 dark:text-amber-400"
+                                      : ""
+                                  )}
+                                >
+                                  <RotateCcw className="size-3 shrink-0" />
+                                  <span>{revs.length}</span>
+                                  {redrawCount > 0 ? (
+                                    <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                                      · {redrawCount} RD
+                                    </span>
+                                  ) : null}
+                                  {openRevisions > 0 ? (
+                                    <span
+                                      className="size-1.5 rounded-full bg-amber-500 shrink-0"
+                                      title={`${openRevisions} open revisions`}
+                                    />
+                                  ) : null}
+                                </span>
+                                <span
+                                  title="Comments"
+                                  className="inline-flex items-center gap-0.5 tabular-nums"
+                                >
+                                  <MessageSquare className="size-3 shrink-0" />
+                                  {task.comments.length}
+                                </span>
+                                <span
+                                  title="Attachments"
+                                  className="inline-flex items-center gap-0.5 tabular-nums"
+                                >
+                                  <Paperclip className="size-3 shrink-0" />
+                                  {task.evidenceFiles.length}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-0.5 tabular-nums",
+                                    overdue &&
+                                      "font-semibold text-rose-600 dark:text-rose-400"
+                                  )}
+                                >
+                                  <Clock className="size-3 shrink-0" />
+                                  {task.dueDate.slice(5)}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : viewMode === "list" ? (
+        <TaskGroupedList
+          tasks={tableTasks}
+          users={users}
+          todayIso={todayIso}
+          canQuickAdd={permissions.canCreateTask}
+          hasProjects={Boolean(project)}
+          onSelectTask={onOpenTask}
+          onQuickAddTask={handleQuickAddTask}
+        />
+      ) : (
+        <DataTable
+          columns={columns}
+          data={tableTasks}
+          searchPlaceholder="Search tasks..."
+          facetedFilters={[]}
+          dateField="dueDate"
+          dateRangeLabel="Deadline range"
+          filterExtra={
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={cn(
+                    "h-8 gap-1.5 border-dashed",
+                    activeExtraFilterCount > 0 &&
+                      "border-solid border-primary/50"
+                  )}
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>Filters</span>
+                  {activeExtraFilterCount > 0 ? (
+                    <>
+                      <span className="mx-0.5 h-3.5 w-px bg-border" />
+                      <Badge
+                        variant="secondary"
+                        className="rounded-sm px-1.5 font-normal"
+                      >
+                        {activeExtraFilterCount}
+                      </Badge>
+                    </>
+                  ) : null}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-[340px] sm:w-[400px] p-0"
+              >
+                <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+                  <span className="text-xs font-semibold text-foreground">
+                    Filter Tasks
+                  </span>
+                  {activeExtraFilterCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={resetExtraTableFilters}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Clear all ({activeExtraFilterCount})
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="max-h-[65vh] space-y-4 overflow-y-auto p-3">
+                  {/* User search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      User
+                    </div>
+                    {tableUserIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableUserIds.map((uid) => {
+                          const u = users.find((x) => x.id === uid)
+                          return (
+                            <Badge
+                              key={uid}
+                              variant="secondary"
+                              className="gap-1 pr-1 text-[11px] font-normal"
+                            >
+                              {u?.name || uid}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    prev.filter((id) => id !== uid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${u?.name || uid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={userFilterQuery}
+                        onChange={(e) => setUserFilterQuery(e.target.value)}
+                        placeholder="Search users by name or email..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {userFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterUsers.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No users found.
+                          </div>
+                        ) : (
+                          matchedFilterUsers.map((u) => {
+                            const checked = tableUserIds.includes(u.id)
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableUserIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== u.id)
+                                      : [...prev, u.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="truncate font-medium">
+                                  {u.name}
+                                  <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                                    {u.role}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Brand search */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Brand
+                    </div>
+                    {tableBrandIds.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {tableBrandIds.map((bid) => {
+                          const b = brands.find((x) => x.id === bid)
+                          return (
+                            <Badge
+                              key={bid}
+                              variant="secondary"
+                              className="gap-1.5 pr-1 text-[11px] font-normal"
+                            >
+                              <span
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor:
+                                    b?.primaryColor || "#2563EB",
+                                }}
+                              />
+                              <span>{b?.name || bid}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    prev.filter((id) => id !== bid)
+                                  )
+                                }
+                                className="rounded-xs p-0.5 hover:bg-muted-foreground/20 cursor-pointer"
+                                aria-label={`Remove ${b?.name || bid}`}
+                              >
+                                <X className="size-2.5" />
+                              </button>
+                            </Badge>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={brandFilterQuery}
+                        onChange={(e) => setBrandFilterQuery(e.target.value)}
+                        placeholder="Search brands..."
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    {brandFilterQuery.trim() ? (
+                      <div className="max-h-32 space-y-0.5 overflow-y-auto rounded-md border border-border p-1">
+                        {matchedFilterBrands.length === 0 ? (
+                          <div className="px-2 py-2 text-center text-xs text-muted-foreground">
+                            No brands found.
+                          </div>
+                        ) : (
+                          matchedFilterBrands.map((b) => {
+                            const checked = tableBrandIds.includes(b.id)
+                            return (
+                              <button
+                                key={b.id}
+                                type="button"
+                                onClick={() =>
+                                  setTableBrandIds((prev) =>
+                                    checked
+                                      ? prev.filter((id) => id !== b.id)
+                                      : [...prev, b.id]
+                                  )
+                                }
+                                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-muted cursor-pointer"
+                              >
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className="size-2 shrink-0 rounded-full"
+                                    style={{ backgroundColor: b.primaryColor }}
+                                  />
+                                  <span className="truncate font-medium">
+                                    {b.name}
+                                  </span>
+                                </span>
+                                {checked ? (
+                                  <Check className="size-3.5 shrink-0 text-primary" />
+                                ) : null}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* QA Status */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      QA Status
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          "QA Pass",
+                          "QA Failed",
+                          "Under QA Review",
+                          "Not Reviewed",
+                        ] as TaskQaStatus[]
+                      ).map((status) => {
+                        const checked = tableQaStatuses.includes(status)
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() =>
+                              setTableQaStatuses((prev) =>
+                                checked
+                                  ? prev.filter((s) => s !== status)
+                                  : [...prev, status]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                QA_STATUS_META[status].dotClass
+                              )}
+                            />
+                            <span>{status}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Priority */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Priority
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TASK_PRIORITIES.map((p) => {
+                        const checked = tablePriorities.includes(p)
+                        return (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() =>
+                              setTablePriorities((prev) =>
+                                checked
+                                  ? prev.filter((x) => x !== p)
+                                  : [...prev, p]
+                              )
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                              checked
+                                ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            <Flag
+                              className={cn(
+                                "size-3",
+                                PRIORITY_META[p].flagClass
+                              )}
+                            />
+                            <span>{p}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Conditions */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-muted-foreground">
+                      Conditions
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setHasRevisionOnly((prev) => !prev)}
+                        aria-pressed={hasRevisionOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          hasRevisionOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {hasRevisionOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has revision</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setNoTeamMembersOnly((prev) => !prev)}
+                        aria-pressed={noTeamMembersOnly}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors cursor-pointer",
+                          noTeamMembersOnly
+                            ? "border-primary/60 bg-primary/10 font-medium text-primary"
+                            : "border-border bg-background text-foreground hover:bg-muted"
+                        )}
+                      >
+                        {noTeamMembersOnly ? (
+                          <Check className="size-3" />
+                        ) : null}
+                        <span>Has no team members</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          }
+          hasExtraFilters={activeExtraFilterCount > 0}
+          onResetExtraFilters={resetExtraTableFilters}
+          exportModule="Tasks"
+          onRowClick={(task) => onOpenTask(task.id)}
+        />
+      )}
+
+      {/* Create Task Dialog scoped to this project */}
+      <TaskFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        mode="create"
+        scope="project"
+        scopeId={projectId}
+      />
+
+      {/* Delete Confirmation */}
+      <ConfirmDeleteDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title={`Delete ${deleteTarget?.code ?? "task"}?`}
+        description={`This will permanently remove "${deleteTarget?.title ?? ""}" from the project.`}
+        onConfirm={() => {
+          if (!deleteTarget) return
+          deleteTask(deleteTarget.id)
+          toast.success(`Deleted ${deleteTarget.code}`)
+          setDeleteTarget(null)
+        }}
+      />
+    </div>
+  )
+}

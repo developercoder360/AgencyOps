@@ -1,4 +1,5 @@
 export { TasksTab, type TaskStatusFilter } from "./TasksTab"
+export { ProjectTasksView } from "./ProjectTasksView"
 export { TaskFormDialog } from "./TaskFormDialog"
 export { TaskBoard } from "./TaskBoard"
 export { TaskTable } from "./TaskTable"
