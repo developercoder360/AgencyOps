@@ -304,6 +304,7 @@ export interface AttachmentFile {
   uploadedBy: string
   uploadedAt: string
   previewUrl?: string
+  clientVisible?: boolean
 }
 
 export interface InvoiceLineItem {

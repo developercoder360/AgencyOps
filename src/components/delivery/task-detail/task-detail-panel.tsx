@@ -75,6 +75,7 @@ export function TaskDetailPanel({
 
   const {
     isLoaded,
+    tasks,
     projects,
     users,
     signups,
@@ -872,6 +873,8 @@ export function TaskDetailPanel({
 
                     {/* Attachments / Evidence */}
                     <TaskAttachments
+                      currentTaskId={task.id}
+                      allTasks={tasks}
                       files={task.evidenceFiles}
                       canUpload={permissions.canUploadEvidence}
                       canDelete={permissions.canEditDetails}
@@ -893,6 +896,54 @@ export function TaskDetailPanel({
                           uploaded.length === 1
                             ? `Attached ${uploaded[0].name}`
                             : `Attached ${uploaded.length} files`
+                        )
+                      }}
+                      onRenameFile={(fileId, nextName) => {
+                        updateTask(task.id, {
+                          evidenceFiles: task.evidenceFiles.map((f) =>
+                            f.id === fileId ? { ...f, name: nextName } : f
+                          ),
+                        })
+                        toast.success(`Renamed to "${nextName}"`)
+                      }}
+                      onShareFileToTasks={(file, targetTaskIds) => {
+                        let sharedCount = 0
+                        for (const targetId of targetTaskIds) {
+                          const targetTask = tasks.find((t) => t.id === targetId)
+                          if (!targetTask) continue
+                          const alreadyAttached = (
+                            targetTask.evidenceFiles ?? []
+                          ).some((ef) => ef.name === file.name)
+                          if (!alreadyAttached) {
+                            addTaskEvidence(
+                              targetTask.id,
+                              {
+                                name: file.name,
+                                size: file.size,
+                                type: file.type,
+                                uploadedBy: actorName,
+                                previewUrl: file.previewUrl,
+                                clientVisible: file.clientVisible,
+                              },
+                              actorName
+                            )
+                          }
+                          sharedCount++
+                        }
+                        toast.success(
+                          `Shared "${file.name}" to ${sharedCount} ${sharedCount === 1 ? "task" : "tasks"}`
+                        )
+                      }}
+                      onToggleVisibility={(fileId, clientVisible) => {
+                        updateTask(task.id, {
+                          evidenceFiles: task.evidenceFiles.map((f) =>
+                            f.id === fileId ? { ...f, clientVisible } : f
+                          ),
+                        })
+                        toast.success(
+                          clientVisible
+                            ? "File is now client visible"
+                            : "File is now internal only"
                         )
                       }}
                       onRemoveFile={(fileId) => {

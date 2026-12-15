@@ -1,6 +1,6 @@
 "use client"
 
-import { Download, Eye, Lock, Trash2, X } from "lucide-react"
+import { Download, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -13,10 +13,8 @@ export interface FileBulkBarProps {
   writableSelectedCount: number
   canDownload: boolean
   canDelete: boolean
-  canManageVisibility: boolean
   onClearSelection: () => void
   onBulkDownload: () => void
-  onBulkSetVisibility: (clientVisible: boolean) => void
   onBulkDelete: () => void
 }
 
@@ -25,10 +23,8 @@ export function FileBulkBar({
   writableSelectedCount,
   canDownload,
   canDelete,
-  canManageVisibility,
   onClearSelection,
   onBulkDownload,
-  onBulkSetVisibility,
   onBulkDelete,
 }: FileBulkBarProps) {
   if (selectedCount === 0) return null
@@ -96,54 +92,6 @@ export function FileBulkBar({
             </TooltipTrigger>
             <TooltipContent className="text-xs">
               Requires <code>files.download</code> permission
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {/* Make Client Visible / Make Internal */}
-        {canManageVisibility ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={!hasWritable}
-              onClick={() => onBulkSetVisibility(true)}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <Eye className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-              Make client visible
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={!hasWritable}
-              onClick={() => onBulkSetVisibility(false)}
-              className="h-7 gap-1.5 text-xs"
-            >
-              <Lock className="size-3.5" />
-              Make internal
-            </Button>
-          </>
-        ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex cursor-not-allowed">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  disabled
-                  className="h-7 gap-1.5 text-xs"
-                >
-                  <Eye className="size-3.5" />
-                  Client visibility
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="text-xs">
-              Requires <code>files.manage_visibility</code> permission
             </TooltipContent>
           </Tooltip>
         )}

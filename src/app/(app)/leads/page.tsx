@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { toast } from "sonner"
 import {
@@ -58,7 +59,11 @@ import { formatCurrency, toUsd } from "@/lib/currency"
 import { useStore } from "@/lib/store"
 import type { CurrencyCode, Lead } from "@/types"
 
-export default function LeadsPage() {
+function LeadsPageContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const leadIdParam = searchParams.get("leadId")
+
   const {
     leads,
     brands,
@@ -74,6 +79,14 @@ export default function LeadsPage() {
   const [formOpen, setFormOpen] = React.useState(false)
   const [editingLead, setEditingLead] = React.useState<Lead | null>(null)
   const [showDrawerPassword, setShowDrawerPassword] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!leadIdParam) return
+    const match = leads.find((l) => l.id === leadIdParam)
+    if (match) {
+      setSelectedLead(match)
+    }
+  }, [leadIdParam, leads])
 
   // Delete dialog state
   const [deleteTarget, setDeleteTarget] = React.useState<Lead | null>(null)
@@ -415,7 +428,14 @@ export default function LeadsPage() {
       {/* Show Lead Details Sheet with Location, Brand Badge & Tabs */}
       <Sheet
         open={Boolean(selectedLead)}
-        onOpenChange={(open) => !open && setSelectedLead(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedLead(null)
+            if (leadIdParam) {
+              router.replace("/leads")
+            }
+          }
+        }}
       >
         <SheetContent side="right" className="w-full max-w-[100vw] overflow-y-auto sm:max-w-xl">
           {selectedLead ? (
@@ -851,5 +871,13 @@ export default function LeadsPage() {
         onConfirm={handleConfirmDelete}
       />
     </div>
+  )
+}
+
+export default function LeadsPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <LeadsPageContent />
+    </React.Suspense>
   )
 }

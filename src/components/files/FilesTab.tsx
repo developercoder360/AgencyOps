@@ -806,6 +806,8 @@ function FilesTabInner({
             type: moveTarget.mimeType,
             uploadedBy: actorName,
             uploadedAt: nowDate,
+            previewUrl: moveTarget.url || moveTarget.thumbnailUrl,
+            clientVisible: moveTarget.clientVisible,
           },
           actorName
         )
@@ -1341,10 +1343,8 @@ function FilesTabInner({
         writableSelectedCount={writableSelectedIds.length}
         canDownload={canDownload}
         canDelete={canDelete}
-        canManageVisibility={canManageVisibility}
         onClearSelection={() => setSelectedIds(new Set())}
         onBulkDownload={handleBulkDownload}
-        onBulkSetVisibility={handleBulkSetVisibility}
         onBulkDelete={handleBulkDelete}
       />
 
@@ -1356,6 +1356,8 @@ function FilesTabInner({
         defaultDestinationKey={defaultDestinationKey}
         canManageVisibility={canManageVisibility}
         currentUserId={activeUserId}
+        hideDestination={scope === "project"}
+        hideClientVisibility={scope === "project"}
         onUploadComplete={(items) => addFiles(items)}
       />
 

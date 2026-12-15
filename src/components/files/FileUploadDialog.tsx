@@ -89,6 +89,8 @@ export interface FileUploadDialogProps {
   defaultDestinationKey: string
   canManageVisibility: boolean
   currentUserId: string
+  hideDestination?: boolean
+  hideClientVisibility?: boolean
   onUploadComplete: (items: FileItem[]) => void
 }
 
@@ -108,6 +110,8 @@ function FileUploadDialogInner({
   defaultDestinationKey,
   canManageVisibility,
   currentUserId,
+  hideDestination = false,
+  hideClientVisibility = false,
   onUploadComplete,
 }: FileUploadDialogProps) {
   const [staged, setStaged] = React.useState<StagedUploadItem[]>([])
@@ -380,91 +384,102 @@ function FileUploadDialogInner({
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {/* Destination & Modal-level Visibility Controls */}
-          <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="upload-destination" className="text-xs font-medium">
-                Destination
-              </Label>
-              {destinationLocked ? (
-                <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-background/70 px-2.5 text-xs">
-                  <Lock className="size-3 shrink-0 text-muted-foreground" />
-                  <span className="truncate font-medium">
-                    {activeDestination?.label ?? "Current Scope"}
-                  </span>
-                  {activeDestination?.badge ? (
-                    <Badge variant="secondary" className="ml-auto text-[10px]">
-                      {activeDestination.badge}
-                    </Badge>
-                  ) : null}
-                </div>
-              ) : (
-                <Select
-                  value={destinationKey}
-                  onValueChange={setDestinationKey}
-                  disabled={isUploading}
-                >
-                  <SelectTrigger id="upload-destination" className="h-8 w-full text-xs">
-                    <SelectValue placeholder="Choose destination" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {destinations.map((dest) => (
-                      <SelectItem key={dest.key} value={dest.key}>
-                        <span className="flex items-center gap-2">
-                          <span className="truncate">{dest.label}</span>
-                          {dest.badge ? (
-                            <Badge variant="outline" className="text-[10px]">
-                              {dest.badge}
-                            </Badge>
-                          ) : null}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+          {!hideDestination || !hideClientVisibility ? (
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted/20 p-3",
+                !hideDestination && !hideClientVisibility && "sm:grid-cols-2"
               )}
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-background/60 px-3 py-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-medium">
-                  {modalClientVisible && canManageVisibility ? (
-                    <Eye className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+            >
+              {!hideDestination ? (
+                <div className="space-y-1">
+                  <Label htmlFor="upload-destination" className="text-xs font-medium">
+                    Destination
+                  </Label>
+                  {destinationLocked ? (
+                    <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-background/70 px-2.5 text-xs">
+                      <Lock className="size-3 shrink-0 text-muted-foreground" />
+                      <span className="truncate font-medium">
+                        {activeDestination?.label ?? "Current Scope"}
+                      </span>
+                      {activeDestination?.badge ? (
+                        <Badge variant="secondary" className="ml-auto text-[10px]">
+                          {activeDestination.badge}
+                        </Badge>
+                      ) : null}
+                    </div>
                   ) : (
-                    <Lock className="size-3.5 text-muted-foreground" />
+                    <Select
+                      value={destinationKey}
+                      onValueChange={setDestinationKey}
+                      disabled={isUploading}
+                    >
+                      <SelectTrigger id="upload-destination" className="h-8 w-full text-xs">
+                        <SelectValue placeholder="Choose destination" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {destinations.map((dest) => (
+                          <SelectItem key={dest.key} value={dest.key}>
+                            <span className="flex items-center gap-2">
+                              <span className="truncate">{dest.label}</span>
+                              {dest.badge ? (
+                                <Badge variant="outline" className="text-[10px]">
+                                  {dest.badge}
+                                </Badge>
+                              ) : null}
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
-                  <span>Client visible</span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  {canManageVisibility
-                    ? "Applies to all queued files (override per file below)"
-                    : "Requires files.manage_visibility permission"}
-                </p>
-              </div>
-              {!canManageVisibility ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex cursor-not-allowed">
-                      <Switch
-                        checked={false}
-                        disabled
-                        aria-label="Client visible toggle disabled"
-                      />
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent className="text-xs">
-                    Requires <code>files.manage_visibility</code> permission
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <Switch
-                  checked={modalClientVisible}
-                  disabled={isUploading}
-                  onCheckedChange={setModalClientVisible}
-                  aria-label="Apply client visible to all staged files"
-                />
-              )}
+              ) : null}
+
+              {!hideClientVisibility ? (
+                <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-background/60 px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-medium">
+                      {modalClientVisible && canManageVisibility ? (
+                        <Eye className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Lock className="size-3.5 text-muted-foreground" />
+                      )}
+                      <span>Client visible</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {canManageVisibility
+                        ? "Applies to all queued files (override per file below)"
+                        : "Requires files.manage_visibility permission"}
+                    </p>
+                  </div>
+                  {!canManageVisibility ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="inline-flex cursor-not-allowed">
+                          <Switch
+                            checked={false}
+                            disabled
+                            aria-label="Client visible toggle disabled"
+                          />
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent className="text-xs">
+                        Requires <code>files.manage_visibility</code> permission
+                      </TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <Switch
+                      checked={modalClientVisible}
+                      disabled={isUploading}
+                      onCheckedChange={setModalClientVisible}
+                      aria-label="Apply client visible to all staged files"
+                    />
+                  )}
+                </div>
+              ) : null}
             </div>
-          </div>
+          ) : null}
 
           {/* Drag & Drop Zone */}
           <div
@@ -669,40 +684,42 @@ function FileUploadDialogInner({
                           <div className="flex shrink-0 items-center gap-1">
                             {!item.error && (
                               <>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      disabled={!canManageVisibility || isUploading}
-                                      onClick={() =>
-                                        updateStagedItem(item.localId, {
-                                          clientVisibleOverride: !effectiveVisible,
-                                        })
-                                      }
-                                      aria-label={`Toggle client visibility for ${item.name}`}
-                                      className={cn(
-                                        effectiveVisible
-                                          ? "text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
-                                          : "text-muted-foreground"
-                                      )}
-                                    >
-                                      {effectiveVisible ? (
-                                        <Eye className="size-3.5" />
-                                      ) : (
-                                        <Lock className="size-3.5" />
-                                      )}
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent className="text-xs">
-                                    {canManageVisibility
-                                      ? effectiveVisible
-                                        ? "Client visible (click to make internal)"
-                                        : "Internal only (click to make client visible)"
-                                      : "Requires files.manage_visibility permission"}
-                                  </TooltipContent>
-                                </Tooltip>
+                                {!hideClientVisibility ? (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        disabled={!canManageVisibility || isUploading}
+                                        onClick={() =>
+                                          updateStagedItem(item.localId, {
+                                            clientVisibleOverride: !effectiveVisible,
+                                          })
+                                        }
+                                        aria-label={`Toggle client visibility for ${item.name}`}
+                                        className={cn(
+                                          effectiveVisible
+                                            ? "text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
+                                            : "text-muted-foreground"
+                                        )}
+                                      >
+                                        {effectiveVisible ? (
+                                          <Eye className="size-3.5" />
+                                        ) : (
+                                          <Lock className="size-3.5" />
+                                        )}
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="text-xs">
+                                      {canManageVisibility
+                                        ? effectiveVisible
+                                          ? "Client visible (click to make internal)"
+                                          : "Internal only (click to make client visible)"
+                                        : "Requires files.manage_visibility permission"}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                ) : null}
 
                                 <Tooltip>
                                   <TooltipTrigger asChild>

@@ -41,11 +41,12 @@ import {
 } from "@/components/delivery/task-detail"
 import { ProjectActivityFeed } from "@/components/delivery/project-activity-feed"
 import { FilesTab } from "@/components/files"
+import { LeadDetailSheet } from "@/components/leads/lead-detail-sheet"
 import { RichTextViewer, isEmpty } from "@/components/rich-text"
 import { ProjectTasksView, type TaskStatusFilter } from "@/components/tasks"
-import { getClientDetailHref } from "@/lib/files/client-resolver"
 import {
   AvatarGroup,
+  ConfirmDeleteDialog,
   PageHeader,
   StatusBadge,
 } from "@/components/shared"
@@ -103,6 +104,11 @@ export function ProjectDetailClient({
   const [memberListFilter, setMemberListFilter] = React.useState("")
   const [memberViewMode, setMemberViewMode] = React.useState<"list" | "chips">("list")
   const [allMembersModalOpen, setAllMembersModalOpen] = React.useState(false)
+  const [leadDrawerOpen, setLeadDrawerOpen] = React.useState(false)
+  const [removeMemberTarget, setRemoveMemberTarget] = React.useState<{
+    id: string
+    name: string
+  } | null>(null)
 
   const { activeTaskId, openTask, closeTask } = useTaskDeepLink()
   const todayIso = getTodayIsoFromNow(useClientNow())
@@ -143,6 +149,22 @@ export function ProjectDetailClient({
     () => users.find((u) => u.id === project.managerId),
     [users, project.managerId]
   )
+
+  const matchedLead = React.useMemo(() => {
+    if (project.leadId) {
+      const byId = leads.find((l) => l.id === project.leadId)
+      if (byId) return byId
+    }
+    const cName = (project.clientName || "").trim().toLowerCase()
+    const cComp = (project.clientCompany || "").trim().toLowerCase()
+    return (
+      leads.find(
+        (l) =>
+          (cName && (l.name || "").toLowerCase() === cName) ||
+          (cComp && l.company && l.company.toLowerCase() === cComp)
+      ) ?? null
+    )
+  }, [leads, project.leadId, project.clientName, project.clientCompany])
 
   const matchedClient = React.useMemo(() => {
     const cName = (project.clientName || "").trim().toLowerCase()
@@ -830,15 +852,20 @@ export function ProjectDetailClient({
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
-                          <Link
-                            href={getClientDetailHref(
-                              project.clientCompany || project.clientName
-                            )}
-                            className="inline-flex items-center gap-1 text-sm font-semibold truncate text-foreground hover:text-primary hover:underline"
-                          >
-                            <span className="truncate">{project.clientName}</span>
-                            <ExternalLink className="size-3 shrink-0" />
-                          </Link>
+                          {matchedLead ? (
+                            <button
+                              type="button"
+                              onClick={() => setLeadDrawerOpen(true)}
+                              className="inline-flex max-w-full items-center gap-1 truncate text-left text-sm font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                            >
+                              <span className="truncate">{project.clientName}</span>
+                              <ExternalLink className="size-3 shrink-0" />
+                            </button>
+                          ) : (
+                            <span className="block truncate text-sm font-semibold text-foreground">
+                              {project.clientName}
+                            </span>
+                          )}
                         </div>
                       </div>
                       <div className="flex flex-col gap-0.5 pt-0.5 text-[11px] text-muted-foreground">
@@ -1154,9 +1181,14 @@ export function ProjectDetailClient({
                               </span>
                               <button
                                 type="button"
-                                onClick={() => handleRemoveMember(member.id)}
+                                onClick={() =>
+                                  setRemoveMemberTarget({
+                                    id: member.id,
+                                    name: member.name,
+                                  })
+                                }
                                 title={`Remove ${member.name}`}
-                                className="text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 transition-opacity ml-0.5"
+                                className="text-muted-foreground hover:text-destructive opacity-70 group-hover:opacity-100 transition-opacity ml-0.5 cursor-pointer"
                               >
                                 <X className="size-3" />
                               </button>
@@ -1204,7 +1236,12 @@ export function ProjectDetailClient({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => handleRemoveMember(member.id)}
+                                onClick={() =>
+                                  setRemoveMemberTarget({
+                                    id: member.id,
+                                    name: member.name,
+                                  })
+                                }
                                 title={`Remove ${member.name} from project`}
                                 className="size-6 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-80 group-hover:opacity-100 transition-opacity"
                               >
@@ -1270,42 +1307,43 @@ export function ProjectDetailClient({
         </TabsContent>
       </Tabs>
 
-      {/* Full Team Modal for large teams (20+ members) */}
+      {/* Full Team Modal */}
       <Dialog open={allMembersModalOpen} onOpenChange={setAllMembersModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-6">
-          <DialogHeader className="pb-2 border-b border-border">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <DialogTitle className="text-lg">Project Team & Assignees</DialogTitle>
-                <Badge variant="secondary" className="font-mono">
-                  {(manager ? 1 : 0) + teamMembers.length}
-                </Badge>
-              </div>
+        <DialogContent className="flex max-h-[85vh] w-[calc(100vw-2rem)] flex-col gap-3 p-4 sm:max-w-3xl">
+          <DialogHeader className="border-b border-border pb-2.5">
+            <div className="flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold">
+                Project Team & Assignees
+              </DialogTitle>
+              <Badge variant="secondary" className="font-mono text-xs">
+                {(manager ? 1 : 0) + teamMembers.length}
+              </Badge>
             </div>
-            <DialogDescription>
-              All collaborators and assigned specialists working on {project.code} • {project.name}
+            <DialogDescription className="text-xs">
+              All collaborators and assigned specialists working on{" "}
+              {project.code} • {project.name}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex items-center justify-between gap-3 pt-3">
+          <div className="flex items-center justify-between gap-2">
             <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search by name, role, email, or department..."
                 value={memberListFilter}
                 onChange={(e) => setMemberListFilter(e.target.value)}
-                className="pl-9 text-xs sm:text-sm"
+                className="h-8 pl-8 text-xs"
               />
             </div>
             <Popover open={addMemberOpen} onOpenChange={setAddMemberOpen}>
               <PopoverTrigger asChild>
-                <Button size="sm" className="gap-1.5 text-xs shrink-0">
+                <Button size="xs" className="h-8 shrink-0 gap-1.5 px-2.5 text-xs">
                   <UserPlus className="size-3.5" />
                   <span>Add Member</span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 p-3">
-                <div className="space-y-2.5">
+              <PopoverContent align="end" className="w-72 p-2.5">
+                <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-foreground">
                       Add Project Member
@@ -1316,7 +1354,7 @@ export function ProjectDetailClient({
                   </div>
 
                   <div className="relative">
-                    <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search staff..."
                       value={memberSearchQuery}
@@ -1325,28 +1363,35 @@ export function ProjectDetailClient({
                     />
                   </div>
 
-                  <div className="max-h-56 space-y-1 overflow-y-auto pt-1">
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto pt-0.5">
                     {availableUsersToAdd.map((u) => (
                       <button
                         key={u.id}
                         type="button"
                         onClick={() => handleAddMember(u.id)}
-                        className="flex w-full items-center justify-between rounded-md p-1.5 text-left text-xs hover:bg-muted transition-colors cursor-pointer"
+                        className="flex w-full items-center justify-between rounded-md p-1.5 text-left text-xs transition-colors hover:bg-muted cursor-pointer"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Avatar className="size-7 shrink-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Avatar className="size-6 shrink-0">
                             <AvatarFallback
-                              className={`text-[10px] font-bold text-white ${u.avatarColor}`}
+                              className={`text-[9px] font-bold text-white ${u.avatarColor}`}
                             >
                               {u.avatarInitials}
                             </AvatarFallback>
                           </Avatar>
                           <div className="min-w-0">
-                            <div className="truncate font-medium text-foreground">{u.name}</div>
-                            <div className="truncate text-[10px] text-muted-foreground">{u.role}</div>
+                            <div className="truncate font-medium text-foreground">
+                              {u.name}
+                            </div>
+                            <div className="truncate text-[10px] text-muted-foreground">
+                              {u.role}
+                            </div>
                           </div>
                         </div>
-                        <Badge variant="outline" className="text-[10px] gap-1 shrink-0 ml-2">
+                        <Badge
+                          variant="outline"
+                          className="ml-2 shrink-0 gap-1 text-[10px]"
+                        >
                           <Plus className="size-2.5" />
                           Add
                         </Badge>
@@ -1358,24 +1403,28 @@ export function ProjectDetailClient({
             </Popover>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-2 pt-2 pr-1 max-h-[50vh]">
+          <div className="max-h-[55vh] flex-1 space-y-2 overflow-y-auto pr-1">
             {/* Lead Row */}
             {manager && (
-              <div className="flex items-center justify-between rounded-lg border border-primary/25 bg-primary/5 p-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Avatar className="size-9 shrink-0">
+              <div className="flex items-center justify-between rounded-md border border-primary/25 bg-primary/5 px-2.5 py-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar className="size-7 shrink-0">
                     <AvatarFallback
-                      className={`text-xs font-bold text-white ${manager.avatarColor}`}
+                      className={`text-[10px] font-bold text-white ${manager.avatarColor}`}
                     >
                       {manager.avatarInitials}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-sm truncate">{manager.name}</span>
-                      <Badge variant="default" className="text-[10px]">Project Lead</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold">
+                        {manager.name}
+                      </span>
+                      <Badge variant="default" className="h-4 px-1.5 text-[9px]">
+                        Project Lead
+                      </Badge>
                     </div>
-                    <div className="text-xs text-muted-foreground truncate">
+                    <div className="truncate text-[11px] text-muted-foreground">
                       {manager.role} • {manager.email}
                     </div>
                   </div>
@@ -1384,7 +1433,7 @@ export function ProjectDetailClient({
             )}
 
             {/* Specialist Members Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {filteredTeamMembers.map((member) => {
                 const memberTasksCount = projectTasks.filter((t) =>
                   (t.assigneeIds || []).includes(member.id)
@@ -1393,31 +1442,39 @@ export function ProjectDetailClient({
                 return (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between rounded-lg border border-border p-2.5 hover:bg-muted/40 transition-colors"
+                    className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-1.5 transition-colors hover:bg-muted/40"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Avatar className="size-8 shrink-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Avatar className="size-7 shrink-0">
                         <AvatarFallback
-                          className={`text-xs font-bold text-white ${member.avatarColor}`}
+                          className={`text-[10px] font-bold text-white ${member.avatarColor}`}
                         >
                           {member.avatarInitials}
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
-                        <div className="font-medium text-xs truncate">{member.name}</div>
-                        <div className="text-[11px] text-muted-foreground truncate">{member.role}</div>
-                        <div className="text-[10px] text-muted-foreground tabular-nums">
-                          {memberTasksCount} tasks assigned
+                        <div className="truncate text-xs font-medium">
+                          {member.name}
+                        </div>
+                        <div className="truncate text-[10px] text-muted-foreground">
+                          {member.role} · {memberTasksCount}{" "}
+                          {memberTasksCount === 1 ? "task" : "tasks"}
                         </div>
                       </div>
                     </div>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
-                      onClick={() => handleRemoveMember(member.id)}
-                      className="size-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      size="icon-xs"
+                      onClick={() =>
+                        setRemoveMemberTarget({
+                          id: member.id,
+                          name: member.name,
+                        })
+                      }
+                      className="size-6 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                       title={`Remove ${member.name}`}
+                      aria-label={`Remove ${member.name}`}
                     >
                       <X className="size-3.5" />
                     </Button>
@@ -1428,6 +1485,27 @@ export function ProjectDetailClient({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Remove Member Confirmation Alert */}
+      <ConfirmDeleteDialog
+        open={Boolean(removeMemberTarget)}
+        onOpenChange={(open) => !open && setRemoveMemberTarget(null)}
+        title={`Remove ${removeMemberTarget?.name ?? "member"} from project?`}
+        description={`${removeMemberTarget?.name ?? "This member"} will be removed from ${project.code} (${project.name}). Their assigned tasks will remain intact.`}
+        confirmLabel="Remove Member"
+        onConfirm={() => {
+          if (!removeMemberTarget) return
+          handleRemoveMember(removeMemberTarget.id)
+          setRemoveMemberTarget(null)
+        }}
+      />
+
+      {/* Lead Detail Drawer (opens in-place without navigating away) */}
+      <LeadDetailSheet
+        lead={matchedLead}
+        open={leadDrawerOpen}
+        onOpenChange={setLeadDrawerOpen}
+      />
 
       {/* Task Drawer Panel */}
       <TaskDetailPanel
