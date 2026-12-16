@@ -990,6 +990,74 @@ export function TaskPropertiesGrid({
             </span>
           </div>
         </div>
+
+        {/* 5. Task Type */}
+        {task.taskType ? (
+          <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+            <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+              <Tag className="size-4 shrink-0 text-muted-foreground/80" />
+              Task Type
+            </span>
+            <div className="min-w-0 flex-1">
+              <Badge variant="secondary" className="text-[11px] font-medium">
+                {task.taskType}
+              </Badge>
+            </div>
+          </div>
+        ) : null}
+
+        {/* 6. Head of Department */}
+        {task.hodId ? (() => {
+          const hod = users.find((u) => u.id === task.hodId)
+          return (
+            <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+              <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+                <ShieldCheck className="size-4 shrink-0 text-muted-foreground/80" />
+                HOD
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+                <span
+                  className={cn(
+                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
+                    hod?.avatarColor || "bg-indigo-600"
+                  )}
+                >
+                  {hod?.avatarInitials || getEntityInitials(hod?.name, 2)}
+                </span>
+                <span className="truncate font-normal text-foreground/90">
+                  {hod?.name || task.hodId}
+                </span>
+              </div>
+            </div>
+          )
+        })() : null}
+
+        {/* 7. Team Lead */}
+        {task.teamLeadId ? (() => {
+          const teamLead = users.find((u) => u.id === task.teamLeadId)
+          return (
+            <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+              <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+                <User className="size-4 shrink-0 text-muted-foreground/80" />
+                Team Lead
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+                <span
+                  className={cn(
+                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
+                    teamLead?.avatarColor || "bg-sky-600"
+                  )}
+                >
+                  {teamLead?.avatarInitials ||
+                    getEntityInitials(teamLead?.name, 2)}
+                </span>
+                <span className="truncate font-normal text-foreground/90">
+                  {teamLead?.name || task.teamLeadId}
+                </span>
+              </div>
+            </div>
+          )
+        })() : null}
       </div>
     </div>
   )

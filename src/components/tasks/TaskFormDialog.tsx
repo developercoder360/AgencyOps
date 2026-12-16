@@ -224,6 +224,8 @@ function TaskFormDialogInner({
 }: TaskFormDialogProps) {
   const {
     projects,
+    teams,
+    departments,
     users,
     signups,
     leads,
@@ -269,9 +271,77 @@ function TaskFormDialogInner({
   const [title, setTitle] = React.useState(
     mode === "edit" && task ? task.title : ""
   )
+  const resolveHodAndTeamLeads = React.useCallback(
+    (typeName: string) => {
+      if (!typeName) {
+        return { hodCandidates: [] as typeof users, teamLeadCandidates: [] as typeof users }
+      }
+      const matchingTeams = teams.filter((t) => (t.types ?? []).includes(typeName))
+
+      const hodIdSet = new Set<string>()
+      const teamLeadIdSet = new Set<string>()
+
+      for (const tm of matchingTeams) {
+        const dept = departments.find(
+          (d) =>
+            d.id === tm.departmentId ||
+            d.name.toLowerCase() === (tm.department || "").toLowerCase()
+        )
+        for (const hid of dept?.headIds ?? []) {
+          if (hid) hodIdSet.add(hid)
+        }
+        for (const lid of tm.leadIds ?? []) {
+          if (lid) teamLeadIdSet.add(lid)
+        }
+        if (tm.leadId) {
+          teamLeadIdSet.add(tm.leadId)
+        }
+      }
+
+      const hodCandidates = Array.from(hodIdSet)
+        .map((id) => users.find((u) => u.id === id))
+        .filter((u): u is (typeof users)[number] => Boolean(u))
+
+      const teamLeadCandidates = Array.from(teamLeadIdSet)
+        .map((id) => users.find((u) => u.id === id))
+        .filter((u): u is (typeof users)[number] => Boolean(u))
+
+      return { hodCandidates, teamLeadCandidates }
+    },
+    [teams, departments, users]
+  )
+
   const [projectId, setProjectId] = React.useState(defaultProjectId)
   const [projectPopoverOpen, setProjectPopoverOpen] = React.useState(false)
   const [projectSearch, setProjectSearch] = React.useState("")
+
+  const initialProject = React.useMemo(
+    () => projects.find((p) => p.id === defaultProjectId),
+    [projects, defaultProjectId]
+  )
+  const initialTaskType = React.useMemo(() => {
+    if (mode === "edit" && task?.taskType) return task.taskType
+    if (!initialProject) return ""
+    if (initialProject.projectTypes && initialProject.projectTypes.length > 0) {
+      return initialProject.projectTypes[0]
+    }
+    return initialProject.category || ""
+  }, [mode, task, initialProject])
+
+  const initialResolved = React.useMemo(
+    () => resolveHodAndTeamLeads(initialTaskType),
+    [resolveHodAndTeamLeads, initialTaskType]
+  )
+
+  const [taskType, setTaskType] = React.useState(initialTaskType)
+  const [hodId, setHodId] = React.useState(() => {
+    if (mode === "edit" && task?.hodId) return task.hodId
+    return initialResolved.hodCandidates[0]?.id ?? ""
+  })
+  const [teamLeadId, setTeamLeadId] = React.useState(() => {
+    if (mode === "edit" && task?.teamLeadId) return task.teamLeadId
+    return initialResolved.teamLeadCandidates[0]?.id ?? ""
+  })
 
   const [status, setStatus] = React.useState<TaskStatus>(
     mode === "edit" && task ? task.status : defaultStatus
@@ -281,8 +351,9 @@ function TaskFormDialogInner({
   )
   const [assigneeIds, setAssigneeIds] = React.useState<string[]>(() => {
     if (mode === "edit" && task) return [...(task.assigneeIds ?? [])]
-    return activeUserId ? [activeUserId] : users[0] ? [users[0].id] : []
+    return []
   })
+  const [assigneePopoverOpen, setAssigneePopoverOpen] = React.useState(false)
   const [assigneeSearch, setAssigneeSearch] = React.useState("")
 
   const [startDate, setStartDate] = React.useState(
@@ -309,6 +380,54 @@ function TaskFormDialogInner({
     [projects, projectId]
   )
 
+  const availableTaskTypes = React.useMemo(() => {
+    if (!selectedProject) return []
+    if (
+      selectedProject.projectTypes &&
+      selectedProject.projectTypes.length > 0
+    ) {
+      return selectedProject.projectTypes
+    }
+    return selectedProject.category ? [selectedProject.category] : []
+  }, [selectedProject])
+
+  const { hodCandidates, teamLeadCandidates } = React.useMemo(
+    () => resolveHodAndTeamLeads(taskType),
+    [resolveHodAndTeamLeads, taskType]
+  )
+
+  function handleSelectTaskType(nextType: string) {
+    setTaskType(nextType)
+    const { hodCandidates: nextHods, teamLeadCandidates: nextLeads } =
+      resolveHodAndTeamLeads(nextType)
+    setHodId(nextHods[0]?.id ?? "")
+    setTeamLeadId(nextLeads[0]?.id ?? "")
+    if (error) setError(null)
+  }
+
+  function handleSelectProject(nextProjectId: string) {
+    setProjectId(nextProjectId)
+    setProjectPopoverOpen(false)
+    setProjectSearch("")
+    const nextProj = projects.find((p) => p.id === nextProjectId)
+    const nextTypes = nextProj
+      ? nextProj.projectTypes && nextProj.projectTypes.length > 0
+        ? nextProj.projectTypes
+        : nextProj.category
+          ? [nextProj.category]
+          : []
+      : []
+    const nextType = nextTypes.includes(taskType)
+      ? taskType
+      : (nextTypes[0] ?? "")
+    setTaskType(nextType)
+    const { hodCandidates: nextHods, teamLeadCandidates: nextLeads } =
+      resolveHodAndTeamLeads(nextType)
+    setHodId(nextHods[0]?.id ?? "")
+    setTeamLeadId(nextLeads[0]?.id ?? "")
+    if (error) setError(null)
+  }
+
   const matchingProjects = React.useMemo(() => {
     const q = projectSearch.trim().toLowerCase()
     if (!q) return availableProjects
@@ -322,13 +441,34 @@ function TaskFormDialogInner({
     [matchingProjects]
   )
 
+  const projectMemberPool = React.useMemo(() => {
+    if (!selectedProject) return []
+    const projectMemberIdSet = new Set<string>([
+      ...(selectedProject.memberIds ?? []),
+      ...(selectedProject.managerId ? [selectedProject.managerId] : []),
+    ])
+    const excludedIds = new Set<string>([hodId, teamLeadId].filter(Boolean))
+    return users.filter(
+      (u) => projectMemberIdSet.has(u.id) && !excludedIds.has(u.id)
+    )
+  }, [selectedProject, users, hodId, teamLeadId])
+
+  // Prune any selected team members who are not in the current project or are selected as HOD / Team Lead
+  React.useEffect(() => {
+    const validIds = new Set(projectMemberPool.map((u) => u.id))
+    setAssigneeIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id))
+      return next.length === prev.length ? prev : next
+    })
+  }, [projectMemberPool])
+
   const matchingUsers = React.useMemo(() => {
     const q = assigneeSearch.trim().toLowerCase()
-    if (!q) return users
-    return users.filter((u) =>
+    if (!q) return projectMemberPool
+    return projectMemberPool.filter((u) =>
       `${u.name} ${u.email} ${u.department}`.toLowerCase().includes(q)
     )
-  }, [users, assigneeSearch])
+  }, [projectMemberPool, assigneeSearch])
 
   const visibleUsers = React.useMemo(
     () => matchingUsers.slice(0, MAX_VISIBLE_OPTIONS),
@@ -336,8 +476,8 @@ function TaskFormDialogInner({
   )
 
   const selectedAssignees = React.useMemo(
-    () => users.filter((u) => assigneeIds.includes(u.id)),
-    [users, assigneeIds]
+    () => projectMemberPool.filter((u) => assigneeIds.includes(u.id)),
+    [projectMemberPool, assigneeIds]
   )
 
   const existingTaskFileCount = React.useMemo(() => {
@@ -427,6 +567,14 @@ function TaskFormDialogInner({
       setError("Please select a project.")
       return
     }
+    if (!taskType) {
+      setError("Please select a task type.")
+      return
+    }
+    if (!hodId) {
+      setError("Please assign a Head of Department.")
+      return
+    }
     if (!dueDate) {
       setError("Please select a due date.")
       return
@@ -434,10 +582,7 @@ function TaskFormDialogInner({
 
     setSubmitting(true)
     try {
-      const finalAssignees =
-        assigneeIds.length > 0
-          ? assigneeIds
-          : [activeUserId || users[0]?.id || "usr-admin"]
+      const finalAssignees = assigneeIds
 
       if (mode === "edit" && task) {
         const nextStatus = canManageStatus ? status : task.status
@@ -457,6 +602,9 @@ function TaskFormDialogInner({
             brandName: chosenProject.brandName,
             status: nextStatus,
             priority,
+            taskType,
+            hodId,
+            teamLeadId: teamLeadId || undefined,
             assigneeIds: canAssign ? finalAssignees : task.assigneeIds,
             startDate,
             dueDate,
@@ -510,6 +658,9 @@ function TaskFormDialogInner({
         brandName: chosenProject.brandName,
         status: nextStatus,
         priority,
+        taskType,
+        hodId,
+        teamLeadId: teamLeadId || undefined,
         assigneeIds: finalAssignees,
         memberIds: finalAssignees,
         reviewerId: chosenProject.managerId || users[0]?.id || "usr-admin",
@@ -636,12 +787,7 @@ function TaskFormDialogInner({
                             <button
                               key={p.id}
                               type="button"
-                              onClick={() => {
-                                setProjectId(p.id)
-                                setProjectPopoverOpen(false)
-                                setProjectSearch("")
-                                if (error) setError(null)
-                              }}
+                              onClick={() => handleSelectProject(p.id)}
                               className={cn(
                                 "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted cursor-pointer",
                                 isSelected &&
@@ -697,6 +843,95 @@ function TaskFormDialogInner({
                       />
                       {p}
                     </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Task Type (from selected project types), HOD (required), and Team Lead */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="task-form-type">
+              Task Type <span className="text-destructive">*</span>
+            </Label>
+            <Select
+              value={taskType}
+              onValueChange={handleSelectTaskType}
+              disabled={!selectedProject || availableTaskTypes.length === 0}
+            >
+              <SelectTrigger id="task-form-type" className="w-full">
+                <SelectValue
+                  placeholder={
+                    selectedProject
+                      ? "Select task type"
+                      : "Select project first"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {availableTaskTypes.map((typeName) => (
+                  <SelectItem key={typeName} value={typeName}>
+                    {typeName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="task-form-hod">
+              Head of Department <span className="text-destructive">*</span>
+            </Label>
+            <Select
+              value={hodId}
+              onValueChange={(v) => {
+                setHodId(v)
+                if (error) setError(null)
+              }}
+              disabled={!taskType || hodCandidates.length === 0}
+            >
+              <SelectTrigger id="task-form-hod" className="w-full">
+                <SelectValue
+                  placeholder={
+                    !taskType
+                      ? "Select task type first"
+                      : hodCandidates.length === 0
+                        ? "No HOD for type"
+                        : "Select HOD"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {hodCandidates.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="task-form-team-lead">Team Lead</Label>
+            <Select
+              value={teamLeadId || "__none__"}
+              onValueChange={(v) => setTeamLeadId(v === "__none__" ? "" : v)}
+              disabled={!taskType}
+            >
+              <SelectTrigger id="task-form-team-lead" className="w-full">
+                <SelectValue
+                  placeholder={
+                    !taskType ? "Select task type first" : "Select team lead"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">None</SelectItem>
+                {teamLeadCandidates.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {u.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -767,103 +1002,126 @@ function TaskFormDialogInner({
           )}
         </div>
 
-        {/* Searchable Assignees (max 5) */}
+        {/* Compact Assign Team Members (project members excluding HOD & Team Lead) */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="task-form-assignee-search">Assignees</Label>
+            <Label htmlFor="task-form-assignees">Assign Team Members</Label>
             {!canAssign ? (
               <span className="text-[11px] text-muted-foreground">
                 Requires tasks.assign
               </span>
-            ) : (
-              <span className="text-[10px] text-muted-foreground">
-                Showing up to {MAX_VISIBLE_OPTIONS} of {matchingUsers.length}
-              </span>
-            )}
+            ) : null}
           </div>
 
-          <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-2.5">
-            {selectedAssignees.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {selectedAssignees.map((u) => (
-                  <span
-                    key={u.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                  >
-                    <span
-                      className={cn(
-                        "inline-flex size-4 items-center justify-center rounded-full text-[9px] font-semibold text-white",
-                        u.avatarColor
-                      )}
-                    >
-                      {u.avatarInitials}
-                    </span>
-                    <span>{u.name}</span>
-                    {canAssign && (
-                      <button
-                        type="button"
-                        onClick={() => toggleAssignee(u.id)}
-                        aria-label={`Remove ${u.name}`}
-                        className="ml-0.5 rounded hover:bg-primary/20"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="task-form-assignee-search"
-                value={assigneeSearch}
-                onChange={(e) => setAssigneeSearch(e.target.value)}
-                disabled={!canAssign}
-                placeholder="Search assignees by name or email..."
-                className="h-8 bg-background pl-8 text-xs"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {visibleUsers.length === 0 ? (
-                <span className="px-1 py-1 text-xs text-muted-foreground">
-                  No matching team members.
+          <Popover
+            open={assigneePopoverOpen}
+            onOpenChange={setAssigneePopoverOpen}
+          >
+            <PopoverTrigger asChild>
+              <Button
+                id="task-form-assignees"
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={assigneePopoverOpen}
+                disabled={!canAssign || !selectedProject}
+                className="h-9 w-full justify-between px-3 font-normal"
+              >
+                <span className="truncate text-xs">
+                  {!selectedProject
+                    ? "Select project first"
+                    : selectedAssignees.length === 0
+                      ? "Select team members..."
+                      : selectedAssignees.length <= 2
+                        ? selectedAssignees.map((u) => u.name).join(", ")
+                        : `${selectedAssignees.length} members selected`}
                 </span>
-              ) : (
-                visibleUsers.map((u) => {
-                  const selected = assigneeIds.includes(u.id)
-                  return (
+                <ChevronsUpDown className="ml-2 size-3.5 shrink-0 opacity-50" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-80 p-2">
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={assigneeSearch}
+                    onChange={(e) => setAssigneeSearch(e.target.value)}
+                    placeholder="Search project team members..."
+                    aria-label="Search project team members"
+                    className="h-8 pl-8 text-xs"
+                    autoFocus
+                  />
+                </div>
+                <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                  {matchingUsers.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-muted-foreground">
+                      No eligible project team members available.
+                    </div>
+                  ) : (
+                    matchingUsers.map((u) => {
+                      const selected = assigneeIds.includes(u.id)
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => toggleAssignee(u.id)}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted cursor-pointer",
+                            selected && "bg-primary/10 font-medium text-primary"
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={cn(
+                                "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold text-white",
+                                u.avatarColor
+                              )}
+                            >
+                              {u.avatarInitials}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-medium text-foreground">
+                                {u.name}
+                              </div>
+                              <div className="truncate text-[10px] text-muted-foreground">
+                                {u.role}
+                              </div>
+                            </div>
+                          </div>
+                          {selected ? (
+                            <Check className="size-3.5 shrink-0 text-primary" />
+                          ) : null}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          {selectedAssignees.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {selectedAssignees.map((u) => (
+                <span
+                  key={u.id}
+                  className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
+                >
+                  <span className="max-w-[120px] truncate">{u.name}</span>
+                  {canAssign ? (
                     <button
-                      key={u.id}
                       type="button"
-                      disabled={!canAssign}
                       onClick={() => toggleAssignee(u.id)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors",
-                        selected
-                          ? "border-primary/40 bg-primary/10 font-medium text-primary"
-                          : "border-border bg-background text-muted-foreground hover:text-foreground",
-                        !canAssign && "cursor-not-allowed opacity-60"
-                      )}
+                      aria-label={`Remove ${u.name}`}
+                      className="rounded hover:bg-primary/20 cursor-pointer"
                     >
-                      <span
-                        className={cn(
-                          "inline-flex size-4 items-center justify-center rounded-full text-[9px] font-semibold text-white",
-                          u.avatarColor
-                        )}
-                      >
-                        {u.avatarInitials}
-                      </span>
-                      <span>{u.name}</span>
-                      {selected && <Check className="size-3" />}
+                      <X className="size-2.5" />
                     </button>
-                  )
-                })
-              )}
+                  ) : null}
+                </span>
+              ))}
             </div>
-          </div>
+          ) : null}
         </div>
 
         {/* Description */}

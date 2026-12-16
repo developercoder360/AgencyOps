@@ -540,6 +540,9 @@ export interface Task {
   status: TaskStatus
   qaStatus?: TaskQaStatus
   priority: TaskPriority
+  taskType?: string
+  hodId?: string
+  teamLeadId?: string
   assigneeIds: string[]
   memberIds?: string[]
   reviewerId: string
