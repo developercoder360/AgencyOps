@@ -801,6 +801,90 @@ export function TaskDetailPanel({
                       onDatesChange={handleDatesChange}
                       onCompletedDateChange={handleCompletedDateChange}
                       onPriorityChange={handlePriorityChange}
+                      onTaskTypeChange={(nextType, autoHodId, autoTeamLeadId) => {
+                        const excluded = new Set(
+                          [autoHodId, autoTeamLeadId].filter(Boolean) as string[]
+                        )
+                        updateTask(
+                          task.id,
+                          {
+                            taskType: nextType,
+                            hodId: autoHodId,
+                            teamLeadId: autoTeamLeadId,
+                            memberIds: (task.memberIds ?? []).filter(
+                              (id) => !excluded.has(id)
+                            ),
+                            assigneeIds: task.assigneeIds.filter(
+                              (id) => !excluded.has(id)
+                            ),
+                          },
+                          {
+                            type: "system",
+                            actorId,
+                            actorName,
+                            action: "updated task type",
+                            detail: nextType,
+                          }
+                        )
+                        toast.success(`Task type set to ${nextType}`)
+                      }}
+                      onHodChange={(nextHodId) => {
+                        updateTask(
+                          task.id,
+                          {
+                            hodId: nextHodId,
+                            memberIds: (task.memberIds ?? []).filter(
+                              (id) => id !== nextHodId
+                            ),
+                            assigneeIds: task.assigneeIds.filter(
+                              (id) => id !== nextHodId
+                            ),
+                          },
+                          {
+                            type: "system",
+                            actorId,
+                            actorName,
+                            action: "updated HOD",
+                            detail:
+                              users.find((u) => u.id === nextHodId)?.name ||
+                              nextHodId,
+                          }
+                        )
+                        toast.success("Head of Department updated")
+                      }}
+                      onTeamLeadChange={(nextTeamLeadId) => {
+                        updateTask(
+                          task.id,
+                          {
+                            teamLeadId: nextTeamLeadId,
+                            memberIds: nextTeamLeadId
+                              ? (task.memberIds ?? []).filter(
+                                  (id) => id !== nextTeamLeadId
+                                )
+                              : task.memberIds,
+                            assigneeIds: nextTeamLeadId
+                              ? task.assigneeIds.filter(
+                                  (id) => id !== nextTeamLeadId
+                                )
+                              : task.assigneeIds,
+                          },
+                          {
+                            type: "system",
+                            actorId,
+                            actorName,
+                            action: "updated Team Lead",
+                            detail: nextTeamLeadId
+                              ? users.find((u) => u.id === nextTeamLeadId)
+                                  ?.name || nextTeamLeadId
+                              : "Cleared",
+                          }
+                        )
+                        toast.success(
+                          nextTeamLeadId
+                            ? "Team Lead updated"
+                            : "Team Lead cleared"
+                        )
+                      }}
                       onClientChange={handleClientChange}
                       onLeadChange={handleLeadChange}
                       onNavigateClose={onClose}

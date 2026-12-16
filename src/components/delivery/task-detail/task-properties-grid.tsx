@@ -39,6 +39,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import type { TaskRolePermissions } from "@/lib/permissions"
+import { useStore } from "@/lib/store"
 import type {
   Lead,
   SignUp,
@@ -121,6 +122,13 @@ interface TaskPropertiesGridProps {
   onDatesChange?: (startDate: string | undefined, dueDate: string) => void
   onCompletedDateChange?: (completedDate: string | undefined) => void
   onPriorityChange: (priority: TaskPriority) => void
+  onTaskTypeChange?: (
+    taskType: string,
+    autoHodId?: string,
+    autoTeamLeadId?: string
+  ) => void
+  onHodChange?: (hodId: string) => void
+  onTeamLeadChange?: (teamLeadId: string | undefined) => void
   onClientChange?: (clientId: string | null) => void
   onLeadChange?: (leadId: string | null) => void
   onNavigateClose?: () => void
@@ -140,9 +148,13 @@ export function TaskPropertiesGrid({
   onDatesChange,
   onCompletedDateChange,
   onPriorityChange,
+  onTaskTypeChange,
+  onHodChange,
+  onTeamLeadChange,
   onNavigateClose,
   creatorName: propCreatorName,
 }: TaskPropertiesGridProps) {
+  const { projects, teams, departments } = useStore()
   const [assigneeSearch, setAssigneeSearch] = React.useState("")
   const [assigneeOpen, setAssigneeOpen] = React.useState(false)
   const [memberSearch, setMemberSearch] = React.useState("")
@@ -152,6 +164,82 @@ export function TaskPropertiesGrid({
 
   const canEditMembers = permissions.canEditAssignees || permissions.canEditDetails
 
+  const currentProject = React.useMemo(
+    () => projects.find((p) => p.id === task.projectId) ?? null,
+    [projects, task.projectId]
+  )
+
+  const projectTaskTypes = React.useMemo(() => {
+    if (!currentProject) return task.taskType ? [task.taskType] : []
+    const list =
+      currentProject.projectTypes && currentProject.projectTypes.length > 0
+        ? currentProject.projectTypes
+        : currentProject.category
+          ? [currentProject.category]
+          : []
+    if (task.taskType && !list.includes(task.taskType)) {
+      return [task.taskType, ...list]
+    }
+    return list
+  }, [currentProject, task.taskType])
+
+  const resolveHodAndTeamLeads = React.useCallback(
+    (typeName?: string) => {
+      if (!typeName) {
+        return { hodCandidates: [] as StaffUser[], teamLeadCandidates: [] as StaffUser[] }
+      }
+      const matchingTeams = teams.filter((t) => (t.types ?? []).includes(typeName))
+      const hodIdSet = new Set<string>()
+      const teamLeadIdSet = new Set<string>()
+
+      for (const tm of matchingTeams) {
+        const dept = departments.find(
+          (d) =>
+            d.id === tm.departmentId ||
+            d.name.toLowerCase() === (tm.department || "").toLowerCase()
+        )
+        for (const hid of dept?.headIds ?? []) {
+          if (hid) hodIdSet.add(hid)
+        }
+        for (const lid of tm.leadIds ?? []) {
+          if (lid) teamLeadIdSet.add(lid)
+        }
+        if (tm.leadId) teamLeadIdSet.add(tm.leadId)
+      }
+
+      const hodCandidates = Array.from(hodIdSet)
+        .map((id) => users.find((u) => u.id === id))
+        .filter((u): u is StaffUser => Boolean(u))
+
+      const teamLeadCandidates = Array.from(teamLeadIdSet)
+        .map((id) => users.find((u) => u.id === id))
+        .filter((u): u is StaffUser => Boolean(u))
+
+      return { hodCandidates, teamLeadCandidates }
+    },
+    [teams, departments, users]
+  )
+
+  const { hodCandidates, teamLeadCandidates } = React.useMemo(
+    () => resolveHodAndTeamLeads(task.taskType),
+    [resolveHodAndTeamLeads, task.taskType]
+  )
+
+  // Only members added to the project, excluding HOD and Team Lead
+  const projectMemberPool = React.useMemo(() => {
+    if (!currentProject) return []
+    const projectMemberIdSet = new Set<string>([
+      ...(currentProject.memberIds ?? []),
+      ...(currentProject.managerId ? [currentProject.managerId] : []),
+    ])
+    const excludedIds = new Set<string>(
+      [task.hodId, task.teamLeadId].filter(Boolean) as string[]
+    )
+    return users.filter(
+      (u) => projectMemberIdSet.has(u.id) && !excludedIds.has(u.id)
+    )
+  }, [currentProject, users, task.hodId, task.teamLeadId])
+
   // Members (multiple)
   const selectedMemberIds = React.useMemo(
     () => task.memberIds ?? [],
@@ -159,20 +247,20 @@ export function TaskPropertiesGrid({
   )
 
   const selectedMembers = React.useMemo(
-    () => users.filter((u) => selectedMemberIds.includes(u.id)),
-    [users, selectedMemberIds]
+    () => projectMemberPool.filter((u) => selectedMemberIds.includes(u.id)),
+    [projectMemberPool, selectedMemberIds]
   )
 
   const filteredMemberUsers = React.useMemo(() => {
     const q = memberSearch.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
+    if (!q) return projectMemberPool
+    return projectMemberPool.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.role.toLowerCase().includes(q)
     )
-  }, [users, memberSearch])
+  }, [projectMemberPool, memberSearch])
 
   function toggleMember(userId: string) {
     if (!onMembersChange) return
@@ -192,20 +280,20 @@ export function TaskPropertiesGrid({
 
   // Assigned team member (single)
   const primaryAssignee = React.useMemo(
-    () => users.find((u) => task.assigneeIds.includes(u.id)) || null,
-    [users, task.assigneeIds]
+    () => projectMemberPool.find((u) => task.assigneeIds.includes(u.id)) || null,
+    [projectMemberPool, task.assigneeIds]
   )
 
   const filteredUsers = React.useMemo(() => {
     const q = assigneeSearch.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
+    if (!q) return projectMemberPool
+    return projectMemberPool.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.role.toLowerCase().includes(q)
     )
-  }, [users, assigneeSearch])
+  }, [projectMemberPool, assigneeSearch])
 
   // Client resolution
   const currentClient = React.useMemo(
@@ -588,7 +676,49 @@ export function TaskPropertiesGrid({
           </div>
         </div>
 
-        {/* 5. Members */}
+        {/* 5. Task Type (Project Types) */}
+        <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+          <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+            <Tag className="size-4 shrink-0 text-muted-foreground/80" />
+            Task Type
+          </span>
+          <div className="min-w-0 flex-1">
+            {permissions.canEditDetails && onTaskTypeChange ? (
+              <Select
+                value={task.taskType || ""}
+                onValueChange={(nextType) => {
+                  const { hodCandidates: nextHods, teamLeadCandidates: nextLeads } =
+                    resolveHodAndTeamLeads(nextType)
+                  onTaskTypeChange(
+                    nextType,
+                    nextHods[0]?.id,
+                    nextLeads[0]?.id
+                  )
+                }}
+                disabled={projectTaskTypes.length === 0}
+              >
+                <SelectTrigger className="h-7 w-full max-w-[190px] border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border hover:bg-muted/50">
+                  <SelectValue placeholder="Select task type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {projectTaskTypes.map((typeName) => (
+                    <SelectItem key={typeName} value={typeName} className="text-xs">
+                      {typeName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : task.taskType ? (
+              <Badge variant="secondary" className="text-[11px] font-medium">
+                {task.taskType}
+              </Badge>
+            ) : (
+              <span className="text-xs text-muted-foreground">Empty</span>
+            )}
+          </div>
+        </div>
+
+        {/* 6. Members */}
         <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
           <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
             <Users className="size-4 text-muted-foreground/80 shrink-0" />
@@ -991,73 +1121,119 @@ export function TaskPropertiesGrid({
           </div>
         </div>
 
-        {/* 5. Task Type */}
-        {task.taskType ? (
-          <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
-            <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
-              <Tag className="size-4 shrink-0 text-muted-foreground/80" />
-              Task Type
-            </span>
-            <div className="min-w-0 flex-1">
-              <Badge variant="secondary" className="text-[11px] font-medium">
-                {task.taskType}
-              </Badge>
-            </div>
+        {/* 5. Head of Department */}
+        <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+          <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+            <ShieldCheck className="size-4 shrink-0 text-muted-foreground/80" />
+            HOD
+          </span>
+          <div className="min-w-0 flex-1">
+            {permissions.canEditDetails && onHodChange ? (
+              <Select
+                value={task.hodId || ""}
+                onValueChange={(v) => onHodChange(v)}
+                disabled={!task.taskType || hodCandidates.length === 0}
+              >
+                <SelectTrigger className="h-7 w-full max-w-[190px] border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border hover:bg-muted/50">
+                  <SelectValue
+                    placeholder={
+                      !task.taskType
+                        ? "Select task type first"
+                        : hodCandidates.length === 0
+                          ? "No HOD for type"
+                          : "Select HOD"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {hodCandidates.map((u) => (
+                    <SelectItem key={u.id} value={u.id} className="text-xs">
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : task.hodId ? (() => {
+              const hod = users.find((u) => u.id === task.hodId)
+              return (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <span
+                    className={cn(
+                      "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
+                      hod?.avatarColor || "bg-indigo-600"
+                    )}
+                  >
+                    {hod?.avatarInitials || getEntityInitials(hod?.name, 2)}
+                  </span>
+                  <span className="truncate font-normal text-foreground/90">
+                    {hod?.name || task.hodId}
+                  </span>
+                </div>
+              )
+            })() : (
+              <span className="text-xs text-muted-foreground">Empty</span>
+            )}
           </div>
-        ) : null}
+        </div>
 
-        {/* 6. Head of Department */}
-        {task.hodId ? (() => {
-          const hod = users.find((u) => u.id === task.hodId)
-          return (
-            <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
-              <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
-                <ShieldCheck className="size-4 shrink-0 text-muted-foreground/80" />
-                HOD
-              </span>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                <span
-                  className={cn(
-                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
-                    hod?.avatarColor || "bg-indigo-600"
-                  )}
-                >
-                  {hod?.avatarInitials || getEntityInitials(hod?.name, 2)}
-                </span>
-                <span className="truncate font-normal text-foreground/90">
-                  {hod?.name || task.hodId}
-                </span>
-              </div>
-            </div>
-          )
-        })() : null}
-
-        {/* 7. Team Lead */}
-        {task.teamLeadId ? (() => {
-          const teamLead = users.find((u) => u.id === task.teamLeadId)
-          return (
-            <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
-              <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
-                <User className="size-4 shrink-0 text-muted-foreground/80" />
-                Team Lead
-              </span>
-              <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
-                <span
-                  className={cn(
-                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
-                    teamLead?.avatarColor || "bg-sky-600"
-                  )}
-                >
-                  {teamLead?.avatarInitials ||
-                    getEntityInitials(teamLead?.name, 2)}
-                </span>
-                <span className="truncate font-normal text-foreground/90">
-                  {teamLead?.name || task.teamLeadId}
-                </span>
-              </div>
-            </div>
-          )
-        })() : null}
+        {/* 6. Team Lead */}
+        <div className="flex min-h-[32px] items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/40">
+          <span className="flex w-[110px] shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+            <User className="size-4 shrink-0 text-muted-foreground/80" />
+            Team Lead
+          </span>
+          <div className="min-w-0 flex-1">
+            {permissions.canEditDetails && onTeamLeadChange ? (
+              <Select
+                value={task.teamLeadId || "__none__"}
+                onValueChange={(v) =>
+                  onTeamLeadChange(v === "__none__" ? undefined : v)
+                }
+                disabled={!task.taskType}
+              >
+                <SelectTrigger className="h-7 w-full max-w-[190px] border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border hover:bg-muted/50">
+                  <SelectValue
+                    placeholder={
+                      !task.taskType
+                        ? "Select task type first"
+                        : "Select team lead"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__" className="text-xs">
+                    None
+                  </SelectItem>
+                  {teamLeadCandidates.map((u) => (
+                    <SelectItem key={u.id} value={u.id} className="text-xs">
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : task.teamLeadId ? (() => {
+              const teamLead = users.find((u) => u.id === task.teamLeadId)
+              return (
+                <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                  <span
+                    className={cn(
+                      "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white",
+                      teamLead?.avatarColor || "bg-sky-600"
+                    )}
+                  >
+                    {teamLead?.avatarInitials ||
+                      getEntityInitials(teamLead?.name, 2)}
+                  </span>
+                  <span className="truncate font-normal text-foreground/90">
+                    {teamLead?.name || task.teamLeadId}
+                  </span>
+                </div>
+              )
+            })() : (
+              <span className="text-xs text-muted-foreground">Empty</span>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )
