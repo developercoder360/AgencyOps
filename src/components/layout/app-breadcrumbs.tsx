@@ -25,6 +25,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   projects: "Projects",
   clients: "Clients",
   tasks: "Tasks",
+  qa: "QA Dashboard",
   chats: "Chats",
   hrm: "HR Management",
   "daily-attendance": "Daily Attendance",

@@ -46,6 +46,30 @@ const STATUS_STYLE_MAP: Record<string, StatusConfig> = {
       "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
     dotClass: "bg-emerald-500",
   },
+  "qa pass": {
+    label: "QA Pass",
+    classes:
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30",
+    dotClass: "bg-emerald-500",
+  },
+  "qa failed": {
+    label: "QA Failed",
+    classes:
+      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30",
+    dotClass: "bg-rose-500",
+  },
+  "under qa review": {
+    label: "Under QA Review",
+    classes:
+      "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30",
+    dotClass: "bg-violet-500",
+  },
+  "not reviewed": {
+    label: "Not Reviewed",
+    classes:
+      "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-500/15 dark:text-slate-400 dark:border-slate-500/30",
+    dotClass: "bg-slate-400",
+  },
   overdue: {
     label: "Overdue",
     classes:

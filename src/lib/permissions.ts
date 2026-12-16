@@ -306,6 +306,7 @@ export function getModuleForPathname(
   if (pathname.startsWith("/marketing-spendings")) return "marketing"
   if (pathname.startsWith("/projects")) return "projects"
   if (pathname.startsWith("/tasks")) return "tasks"
+  if (pathname.startsWith("/qa")) return "tasks"
   if (pathname.startsWith("/chats")) return "chats"
   if (pathname.startsWith("/hrm")) return "hrm"
   if (pathname.startsWith("/users")) return "users"
@@ -412,6 +413,12 @@ export const SIDEBAR_GROUPS: NavGroupConfig[] = [
         href: "/tasks",
         module: "tasks",
         iconName: "CheckSquare",
+      },
+      {
+        label: "QA Dashboard",
+        href: "/qa",
+        module: "tasks",
+        iconName: "ShieldCheck",
       },
       {
         label: "Chats",
