@@ -160,7 +160,6 @@ export function TaskPropertiesGrid({
   const [memberSearch, setMemberSearch] = React.useState("")
   const [memberOpen, setMemberOpen] = React.useState(false)
   const [endDateOpen, setEndDateOpen] = React.useState(false)
-  const [completeDateOpen, setCompleteDateOpen] = React.useState(false)
 
   const canEditMembers = permissions.canEditAssignees || permissions.canEditDetails
 
@@ -449,12 +448,12 @@ export function TaskPropertiesGrid({
                 <div className="grid grid-cols-[100px_1fr] gap-x-2.5 gap-y-1.5 text-xs">
                   <span className="text-muted-foreground">Start Date:</span>
                   <span className="font-medium text-foreground">
-                    {task.startDate ? formatFullDate(task.startDate) : "Not specified"} (Read-only)
+                    {task.startDate ? formatFullDate(task.startDate) : "Not specified"}
                   </span>
 
                   <span className="text-muted-foreground">End Date:</span>
                   <span className="font-medium text-foreground">
-                    {formatFullDate(task.dueDate)} (Due Date)
+                    {formatFullDate(task.dueDate)} (Deadline)
                   </span>
 
                   <span className="text-muted-foreground">Complete Date:</span>
@@ -490,7 +489,7 @@ export function TaskPropertiesGrid({
                     </span>
                   </TooltipTrigger>
                   <TooltipContent side="top" className="text-xs">
-                    Start Date: {task.startDate ? formatFullDate(task.startDate) : "Not specified"} (Read-only)
+                    Start Date: {task.startDate ? formatFullDate(task.startDate) : "Not specified"}
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>
@@ -515,14 +514,14 @@ export function TaskPropertiesGrid({
                         </PopoverTrigger>
                       </TooltipTrigger>
                       <TooltipContent side="top" className="text-xs">
-                        End Date (Due Date): {formatFullDate(task.dueDate)} — Click to edit
+                        Deadline: {formatFullDate(task.dueDate)} — Click to edit
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                   <PopoverContent className="w-auto p-2 z-[70]" align="start">
                     <div className="flex items-center justify-between border-b pb-1.5 mb-2 px-1 text-xs">
                       <span className="font-semibold text-foreground">Edit End Date</span>
-                      <span className="text-[10px] text-muted-foreground">Due Date</span>
+                      <span className="text-[10px] text-muted-foreground">Deadline</span>
                     </div>
                     <CalendarPicker
                       mode="single"
@@ -545,101 +544,33 @@ export function TaskPropertiesGrid({
 
               <span className="text-muted-foreground/50">→</span>
 
-              {/* Complete Date (Editable) */}
-              {permissions.canEditStatus && onCompletedDateChange ? (
-                <Popover open={completeDateOpen} onOpenChange={setCompleteDateOpen}>
-                  <TooltipProvider delayDuration={150}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label="Edit complete date"
-                            className={cn(
-                              "group inline-flex items-center gap-1 rounded border border-transparent px-1.5 py-0.5 font-medium transition-colors hover:border-border/70 hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring whitespace-nowrap cursor-pointer",
-                              task.status === "Complete" || completedDate
-                                ? "text-emerald-600 dark:text-emerald-400 font-semibold"
-                                : "text-muted-foreground/60 hover:text-foreground"
-                            )}
-                          >
-                            {task.status === "Complete" || completedDate ? (
-                              <>
-                                <Check className="size-2.5 shrink-0" />
-                                <span>{completedDate ? formatSingleDate(completedDate) : formatSingleDate(task.dueDate)}</span>
-                              </>
-                            ) : (
-                              <span>—</span>
-                            )}
-                            <Pencil className="size-2.5 text-muted-foreground/60 transition-opacity opacity-0 group-hover:opacity-100" />
-                          </button>
-                        </PopoverTrigger>
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="text-xs">
-                        Complete Date: {task.status === "Complete" || completedDate ? formatFullDate(completedDate || task.dueDate) : "Not completed"} — Click to edit
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                  <PopoverContent className="w-auto p-2 z-[70] space-y-2" align="start">
-                    <div className="flex items-center justify-between border-b pb-1.5 px-1 text-xs">
-                      <span className="font-semibold text-foreground">Edit Complete Date</span>
-                      <span className="text-[10px] text-muted-foreground">Completion</span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 px-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs flex-1"
-                        onClick={() => {
-                          onCompletedDateChange(todayIso)
-                          setCompleteDateOpen(false)
-                        }}
-                      >
-                        <Check className="mr-1 size-3 text-emerald-600" />
-                        Mark Today ({formatSingleDate(todayIso)})
-                      </Button>
-                      {(task.status === "Complete" || completedDate) && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs text-muted-foreground hover:text-destructive"
-                          onClick={() => {
-                            onCompletedDateChange(undefined)
-                            setCompleteDateOpen(false)
-                          }}
-                        >
-                          Clear
-                        </Button>
+              {/* Complete Date (Read-only) */}
+              <TooltipProvider delayDuration={150}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap px-1 py-0.5 font-medium">
+                      {task.status === "Complete" || completedDate ? (
+                        <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          <Check className="size-2.5 shrink-0" />
+                          <span>
+                            {completedDate
+                              ? formatSingleDate(completedDate)
+                              : formatSingleDate(task.dueDate)}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/60">—</span>
                       )}
-                    </div>
-
-                    <CalendarPicker
-                      mode="single"
-                      selected={parseLocalDate(completedDate)}
-                      onSelect={(date) => {
-                        if (date) {
-                          onCompletedDateChange(toLocalDateString(date))
-                        }
-                        setCompleteDateOpen(false)
-                      }}
-                      defaultMonth={parseLocalDate(completedDate) ?? new Date()}
-                    />
-                  </PopoverContent>
-                </Popover>
-              ) : (
-                <span className="font-medium text-foreground whitespace-nowrap px-1 py-0.5">
-                  {task.status === "Complete" || completedDate ? (
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                      <Check className="size-2.5" />
-                      {completedDate ? formatSingleDate(completedDate) : formatSingleDate(task.dueDate)}
                     </span>
-                  ) : (
-                    <span className="text-muted-foreground/50 font-medium whitespace-nowrap">—</span>
-                  )}
-                </span>
-              )}
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="text-xs">
+                    Completed On:{" "}
+                    {task.status === "Complete" || completedDate
+                      ? `${formatFullDate(completedDate || task.dueDate)}`
+                      : "Not completed"}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           </div>
         </div>

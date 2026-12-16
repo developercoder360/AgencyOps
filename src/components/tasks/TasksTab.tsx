@@ -751,7 +751,7 @@ function TasksTabInner({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="dueDate">Due Date</SelectItem>
+                <SelectItem value="dueDate">Deadline</SelectItem>
                 <SelectItem value="createdAt">Created</SelectItem>
                 <SelectItem value="priority">Priority</SelectItem>
                 <SelectItem value="status">Status</SelectItem>

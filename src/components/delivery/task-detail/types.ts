@@ -99,6 +99,12 @@ export function getTodayIsoFromNow(nowMs: number | null): string {
   return new Date(nowMs).toISOString().slice(0, 10)
 }
 
+export function getNowLocalIsoWithTimezone(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
 export function parseTimestampMs(ts: string): number {
   if (!ts) return 0
   const normalized = ts.includes("T") ? ts : ts.replace(" ", "T") + ":00Z"

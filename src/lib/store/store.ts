@@ -2554,8 +2554,11 @@ export class StoreManager {
   ): void {
     if (ids.length === 0) return
     const idSet = new Set(ids)
-    const nowIso = new Date().toISOString()
-    const completedDate = status === "Complete" ? nowIso.slice(0, 10) : undefined
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, "0")
+    const nowIso = now.toISOString()
+    const localDateTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+    const completedDate = status === "Complete" ? localDateTime : undefined
     this.setAndPersist((s) => ({
       ...s,
       tasks: s.tasks.map((t) => {

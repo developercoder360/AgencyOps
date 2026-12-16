@@ -39,12 +39,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { FilePreviewDialog } from "@/components/files"
+import { FilePreviewDialog, FileUploadDialog } from "@/components/files"
+import { useAppState } from "@/components/providers/app-state-provider"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   downloadFilesAsMockZip,
   downloadSingleFile,
+  formatFileSize,
   isImageFileItem,
 } from "@/lib/files/format"
 import { useStore } from "@/lib/store"
@@ -119,9 +121,11 @@ export function TaskAttachments({
   onToggleVisibility,
   onRemoveFile,
 }: TaskAttachmentsProps) {
-  const { files: storeFiles, users } = useStore()
+  const { files: storeFiles, users, addFiles } = useStore()
+  const { activeUserId } = useAppState()
   const [dragging, setDragging] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState(false)
+  const [uploadDialogOpen, setUploadDialogOpen] = React.useState(false)
   const [previewFileId, setPreviewFileId] = React.useState<string | null>(null)
   const [renameTarget, setRenameTarget] = React.useState<AttachmentFile | null>(
     null
@@ -133,8 +137,6 @@ export function TaskAttachments({
   const [shareQuery, setShareQuery] = React.useState("")
   const [shareSelectedIds, setShareSelectedIds] = React.useState<string[]>([])
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
-
-  const inputRef = React.useRef<HTMLInputElement | null>(null)
 
   React.useEffect(() => {
     setSelectedIds((prev) => {
@@ -210,6 +212,28 @@ export function TaskAttachments({
   const previewImageList = React.useMemo(
     () => fileItems.filter((f) => isImageFileItem(f)),
     [fileItems]
+  )
+
+  const currentTask = React.useMemo(
+    () => allTasks.find((t) => t.id === currentTaskId) ?? null,
+    [allTasks, currentTaskId]
+  )
+
+  const uploadDestinations = React.useMemo(
+    () => [
+      {
+        key: `task:${currentTaskId}`,
+        scope: "task" as const,
+        scopeId: currentTaskId,
+        label: currentTask
+          ? `${currentTask.code} — ${currentTask.title}`
+          : "Current Task",
+        badge: "Task",
+        taskId: currentTaskId,
+        projectId: currentTask?.projectId,
+      },
+    ],
+    [currentTaskId, currentTask]
   )
 
   const shareableTasks = React.useMemo(
@@ -361,7 +385,7 @@ export function TaskAttachments({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={() => inputRef.current?.click()}
+              onClick={() => setUploadDialogOpen(true)}
               className="gap-1 text-xs text-primary hover:text-primary"
             >
               <Upload className="size-3.5" />
@@ -369,16 +393,6 @@ export function TaskAttachments({
             </Button>
           ) : null}
         </div>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          className="sr-only"
-          onChange={(e) => {
-            processFileList(e.target.files)
-            e.target.value = ""
-          }}
-        />
       </div>
 
       {!collapsed && (
@@ -396,7 +410,7 @@ export function TaskAttachments({
                 setDragging(false)
                 processFileList(e.dataTransfer.files)
               }}
-              onClick={() => canUpload && inputRef.current?.click()}
+              onClick={() => canUpload && setUploadDialogOpen(true)}
               className={cn(
                 "flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs transition-colors",
                 dragging
@@ -653,7 +667,7 @@ export function TaskAttachments({
                 Drop files here or{" "}
                 <button
                   type="button"
-                  onClick={() => inputRef.current?.click()}
+                  onClick={() => setUploadDialogOpen(true)}
                   className="font-medium text-primary underline underline-offset-2 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   browse
@@ -835,6 +849,29 @@ export function TaskAttachments({
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Upload Dialog (same as Project Files) */}
+      <FileUploadDialog
+        open={uploadDialogOpen}
+        onOpenChange={setUploadDialogOpen}
+        destinations={uploadDestinations}
+        defaultDestinationKey={`task:${currentTaskId}`}
+        canManageVisibility
+        currentUserId={activeUserId}
+        hideDestination
+        hideClientVisibility
+        onUploadComplete={(items) => {
+          addFiles(items)
+          onUploadFiles(
+            items.map((item) => ({
+              name: item.name,
+              size: formatFileSize(item.size),
+              type: item.mimeType,
+              previewUrl: item.url || item.thumbnailUrl,
+            }))
+          )
+        }}
+      />
 
       {/* File / Image / PDF Preview Dialog (same as Project Files) */}
       <FilePreviewDialog

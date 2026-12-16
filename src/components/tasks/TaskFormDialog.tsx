@@ -985,7 +985,7 @@ function TaskFormDialogInner({
 
           <DatePickerField
             id="task-form-due"
-            label="Due Date"
+            label="Deadline"
             value={dueDate}
             onChange={setDueDate}
           />

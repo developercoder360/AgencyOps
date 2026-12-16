@@ -53,6 +53,7 @@ import { TaskRevisions } from "./task-revisions"
 import { TaskWorkflowBar } from "./task-workflow-bar"
 import {
   getEffectiveQaStatus,
+  getNowLocalIsoWithTimezone,
   getTodayIsoFromNow,
   useClientNow,
 } from "./types"
@@ -170,7 +171,8 @@ export function TaskDetailPanel({
       {
         status: next,
         onHoldReason: next === "On Hold" ? task.onHoldReason : undefined,
-        completedAt: next === "Complete" ? (task.completedAt || todayIso) : undefined,
+        completedAt:
+          next === "Complete" ? getNowLocalIsoWithTimezone() : undefined,
       },
       {
         type: "system",
@@ -270,7 +272,7 @@ export function TaskDetailPanel({
         actorId,
         actorName,
         action: changedDue ? "changed due date" : "changed start date",
-        field: changedDue ? "Due Date" : "Start Date",
+        field: changedDue ? "Deadline" : "Start Date",
         fromValue: changedDue ? task.dueDate : task.startDate ?? task.createdAt,
         toValue: changedDue ? dueDate : startDate,
       }
