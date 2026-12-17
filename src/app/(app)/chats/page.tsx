@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react"
 import { useAppState } from "@/components/providers/app-state-provider"
-import { PageHeader } from "@/components/shared"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -51,8 +50,6 @@ import { useStore } from "@/lib/store"
 import type { ChatMessage, ChatMessageAttachment, ChatThread } from "@/types"
 import { cn } from "cn"
 
-const CURRENT_USER_ID = "usr-admin"
-
 function renderMessageWithMentions(content: string): React.ReactNode {
   const regex = /(@[A-Z][a-zA-Z'-]+(?:\s+[A-Z][a-zA-Z'-]+)?)/g
   const parts = content.split(regex)
@@ -72,7 +69,8 @@ function renderMessageWithMentions(content: string): React.ReactNode {
 }
 
 export default function ChatsPage() {
-  const { setUnreadMessagesCount } = useAppState()
+  const { activeUserId, setUnreadMessagesCount } = useAppState()
+  const currentUserId = activeUserId || "usr-admin"
   const {
     chatThreads,
     projects,
@@ -150,12 +148,12 @@ export default function ChatsPage() {
     if (activeThread.unreadCount > 0) {
       return new Set(
         activeThread.messages
-          .filter((m) => m.senderId !== CURRENT_USER_ID)
+          .filter((m) => m.senderId !== currentUserId)
           .map((m) => m.id)
       )
     }
     return activeThreadUnreadIds
-  }, [activeThread, activeThreadUnreadIds])
+  }, [activeThread, activeThreadUnreadIds, currentUserId])
 
   const firstUnreadMsgIndex = React.useMemo(() => {
     if (!activeThread || effectiveUnreadMsgIds.size === 0) return -1
@@ -174,7 +172,7 @@ export default function ChatsPage() {
       setActiveThreadUnreadIds(
         new Set(
           target.messages
-            .filter((m) => m.senderId !== CURRENT_USER_ID)
+            .filter((m) => m.senderId !== currentUserId)
             .map((m) => m.id)
         )
       )
@@ -197,7 +195,7 @@ export default function ChatsPage() {
     const plain = docToPlainText(draftDoc).trim()
     if (!plain) return
 
-    sendMessage(activeThread.id, plain, CURRENT_USER_ID, undefined, {
+    sendMessage(activeThread.id, plain, currentUserId, undefined, {
       richContent: draftDoc,
       replyToId: replyingTo?.id,
       replyToAuthor: replyingTo?.author,
@@ -290,13 +288,7 @@ export default function ChatsPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="Project Chats"
-        description="Real-time internal project threads with replies, @mentions, and deliverable attachments."
-        badge={<Badge variant="secondary">{chatThreads.length} threads</Badge>}
-      />
-
+    <div>
       {chatThreads.length === 0 ? (
         <div className="flex h-96 flex-col items-center justify-center rounded-xl border border-dashed border-border p-8 text-center">
           <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -314,7 +306,7 @@ export default function ChatsPage() {
           </p>
         </div>
       ) : (
-        <div className="grid min-h-[540px] grid-cols-1 overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100vh-210px)] lg:grid-cols-12">
+        <div className="grid min-h-[540px] grid-cols-1 overflow-hidden rounded-xl border border-border bg-card lg:h-[calc(100dvh-92px)] lg:grid-cols-12">
           {/* Left Pane: Conversation List */}
           <div
             className={cn(
@@ -470,7 +462,7 @@ export default function ChatsPage() {
                   </div>
 
                   {/* Messages */}
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <div className="min-h-0 flex-1 overflow-y-auto bg-muted/15 p-4 sm:p-5">
                     <div className="space-y-4">
                       {activeThread.messages.length === 0 ? (
                         <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
@@ -478,7 +470,7 @@ export default function ChatsPage() {
                         </div>
                       ) : (
                         activeThread.messages.map((msg, msgIndex) => {
-                          const isSelf = msg.senderId === CURRENT_USER_ID
+                          const isSelf = msg.senderId === currentUserId
                           const isUnreadMsg = effectiveUnreadMsgIds.has(msg.id)
                           const showUnreadDivider =
                             msgIndex === firstUnreadMsgIndex
@@ -673,12 +665,12 @@ export default function ChatsPage() {
                                 {/* Message bubble */}
                                 <div
                                   className={cn(
-                                    "inline-block rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed",
+                                    "inline-block px-3.5 py-2.5 text-left text-sm leading-relaxed",
                                     isSelf
-                                      ? "bg-[#1F63C8] text-white shadow-2xs dark:bg-sky-600 dark:text-white"
+                                      ? "rounded-2xl rounded-tr-sm border border-border/70 bg-white text-slate-900 shadow-2xs dark:bg-card dark:text-foreground"
                                       : isUnreadMsg
-                                        ? "border border-sky-200/80 border-l-[3px] border-l-[#1F63C8] bg-sky-50/70 text-slate-900 shadow-2xs dark:border-sky-800/60 dark:border-l-sky-400 dark:bg-sky-950/30 dark:text-slate-100"
-                                        : "border border-border/50 bg-muted/75 text-foreground"
+                                        ? "rounded-2xl rounded-tl-sm border border-sky-200/80 border-l-[3px] border-l-[#1F63C8] bg-sky-50/75 text-slate-900 shadow-2xs dark:border-sky-800/60 dark:border-l-sky-400 dark:bg-sky-950/30 dark:text-slate-100"
+                                        : "rounded-2xl rounded-tl-sm border border-border/60 bg-card text-foreground shadow-2xs"
                                   )}
                                 >
                                   {msg.richContent ? (
@@ -689,7 +681,7 @@ export default function ChatsPage() {
                                       editorClassName={cn(
                                         "min-h-0 max-h-none overflow-visible p-0 text-sm leading-relaxed",
                                         isSelf
-                                          ? "text-white prose-invert"
+                                          ? "text-slate-900 dark:text-foreground"
                                           : isUnreadMsg
                                             ? "text-slate-900 dark:text-slate-100"
                                             : "text-foreground"

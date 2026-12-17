@@ -12,6 +12,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = React.useState(false)
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const pathname = usePathname()
+  const isChatsRoute = pathname.startsWith("/chats")
 
   React.useEffect(() => {
     window.dispatchEvent(new Event("agencyops:route-change"))
@@ -47,9 +48,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main content area */}
       <div className="flex min-w-0 flex-1 flex-col">
         <AppTopbar onOpenMobileSidebar={() => setMobileOpen(true)} />
-        <main className="flex-1 min-w-0 px-3 py-5 sm:px-6">
+        <main
+          className={cn(
+            "flex-1 min-w-0",
+            isChatsRoute ? "px-3 py-3 sm:px-4" : "px-3 py-5 sm:px-6"
+          )}
+        >
           <div className="mx-auto w-full max-w-[1440px]">
-            <AppBreadcrumbs />
+            {!isChatsRoute ? <AppBreadcrumbs /> : null}
             {children}
           </div>
         </main>
