@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { DrawerContentSkeleton } from "@/components/shared/page-skeletons"
 import { XIcon } from "lucide-react"
 
 function Sheet({
@@ -80,11 +81,24 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  skipSkeleton = false,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
+  skipSkeleton?: boolean
 }) {
+  const [isOpening, setIsOpening] = React.useState(!skipSkeleton)
+
+  React.useEffect(() => {
+    if (skipSkeleton) {
+      setIsOpening(false)
+      return
+    }
+    setIsOpening(true)
+    const timer = window.setTimeout(() => setIsOpening(false), 180)
+    return () => window.clearTimeout(timer)
+  }, [skipSkeleton])
   const sideClasses =
     side === "right"
       ? "inset-y-0 top-0 right-0 bottom-0 h-dvh max-h-dvh w-full sm:w-3/4 border-l sm:max-w-sm data-open:slide-in-from-right-10 data-closed:slide-out-to-right-10"
@@ -107,7 +121,16 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
+        {isOpening ? (
+          <>
+            <SheetPrimitive.Title className="sr-only">
+              Loading
+            </SheetPrimitive.Title>
+            <DrawerContentSkeleton />
+          </>
+        ) : (
+          children
+        )}
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button

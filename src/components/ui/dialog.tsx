@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { ModalContentSkeleton } from "@/components/shared/page-skeletons"
 import { XIcon } from "lucide-react"
 
 function Dialog({
@@ -79,10 +80,23 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  skipSkeleton = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  skipSkeleton?: boolean
 }) {
+  const [isOpening, setIsOpening] = React.useState(!skipSkeleton)
+
+  React.useEffect(() => {
+    if (skipSkeleton) {
+      setIsOpening(false)
+      return
+    }
+    setIsOpening(true)
+    const timer = window.setTimeout(() => setIsOpening(false), 180)
+    return () => window.clearTimeout(timer)
+  }, [skipSkeleton])
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -94,7 +108,16 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        {isOpening ? (
+          <>
+            <DialogPrimitive.Title className="sr-only">
+              Loading
+            </DialogPrimitive.Title>
+            <ModalContentSkeleton />
+          </>
+        ) : (
+          children
+        )}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
