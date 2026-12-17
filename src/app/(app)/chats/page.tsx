@@ -777,6 +777,7 @@ export default function ChatsPage() {
                         setDraftDoc(out as Record<string, unknown>)
                       }
                       onSubmit={() => handleSendMessage()}
+                      showSendButton
                       canSubmit={Boolean(docToPlainText(draftDoc).trim())}
                       placeholder={`Message ${activeThread.projectName}… (Ctrl+Enter to send)`}
                       ariaLabel="Message text"

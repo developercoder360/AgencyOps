@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/button"
 import { DrawerContentSkeleton } from "@/components/shared/page-skeletons"
 import { XIcon } from "lucide-react"
 
+const SheetOpenContext = React.createContext<boolean | undefined>(undefined)
+
+const FreezeOnExit = React.memo(
+  function FreezeOnExit({ children }: { frozen: boolean; children: React.ReactNode }) {
+    return <>{children}</>
+  },
+  (_prev, next) => next.frozen
+)
+
 function Sheet({
   open,
   onOpenChange,
@@ -33,12 +42,14 @@ function Sheet({
   }, [open, onOpenChange])
 
   return (
-    <SheetPrimitive.Root
-      data-slot="sheet"
-      open={open}
-      onOpenChange={onOpenChange}
-      {...props}
-    />
+    <SheetOpenContext.Provider value={open}>
+      <SheetPrimitive.Root
+        data-slot="sheet"
+        open={open}
+        onOpenChange={onOpenChange}
+        {...props}
+      />
+    </SheetOpenContext.Provider>
   )
 }
 
@@ -68,7 +79,7 @@ function SheetOverlay({
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 z-50 bg-black/25 dark:bg-black/45 supports-backdrop-filter:backdrop-blur-[6px] data-[state=open]:animate-apple-overlay-in data-[state=closed]:animate-apple-overlay-out data-[state=closed]:pointer-events-none",
         className
       )}
       {...props}
@@ -88,25 +99,25 @@ function SheetContent({
   showCloseButton?: boolean
   skipSkeleton?: boolean
 }) {
-  const [isOpening, setIsOpening] = React.useState(!skipSkeleton)
+  const open = React.useContext(SheetOpenContext)
+  const isClosing = open === false
+  const [settled, setSettled] = React.useState(skipSkeleton)
+  const isOpening = !skipSkeleton && !settled
 
   React.useEffect(() => {
-    if (skipSkeleton) {
-      setIsOpening(false)
-      return
-    }
-    setIsOpening(true)
-    const timer = window.setTimeout(() => setIsOpening(false), 180)
+    if (skipSkeleton || isClosing || settled) return
+    const timer = window.setTimeout(() => setSettled(true), 180)
     return () => window.clearTimeout(timer)
-  }, [skipSkeleton])
+  }, [skipSkeleton, isClosing, settled])
+
   const sideClasses =
     side === "right"
-      ? "inset-y-0 top-0 right-0 bottom-0 h-dvh max-h-dvh w-full sm:w-3/4 border-l sm:max-w-sm data-open:slide-in-from-right-10 data-closed:slide-out-to-right-10"
+      ? "inset-y-0 top-0 right-0 bottom-0 h-dvh max-h-dvh w-full sm:w-3/4 border-l sm:max-w-sm data-[state=open]:animate-apple-sheet-in-right data-[state=closed]:animate-apple-sheet-out-right"
       : side === "left"
-        ? "inset-y-0 top-0 left-0 bottom-0 h-dvh max-h-dvh w-3/4 border-r sm:max-w-sm data-open:slide-in-from-left-10 data-closed:slide-out-to-left-10"
+        ? "inset-y-0 top-0 left-0 bottom-0 h-dvh max-h-dvh w-3/4 border-r sm:max-w-sm data-[state=open]:animate-apple-sheet-in-left data-[state=closed]:animate-apple-sheet-out-left"
         : side === "top"
-          ? "inset-x-0 top-0 h-auto max-h-dvh border-b data-open:slide-in-from-top-10 data-closed:slide-out-to-top-10"
-          : "inset-x-0 bottom-0 h-auto max-h-dvh border-t data-open:slide-in-from-bottom-10 data-closed:slide-out-to-bottom-10"
+          ? "inset-x-0 top-0 h-auto max-h-dvh border-b data-[state=open]:animate-apple-sheet-in-top data-[state=closed]:animate-apple-sheet-out-top"
+          : "inset-x-0 bottom-0 h-auto max-h-dvh border-t data-[state=open]:animate-apple-sheet-in-bottom data-[state=closed]:animate-apple-sheet-out-bottom"
 
   return (
     <SheetPortal>
@@ -115,7 +126,7 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+          "fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover bg-clip-padding text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 will-change-transform data-[state=closed]:pointer-events-none",
           sideClasses,
           className
         )}
@@ -126,10 +137,17 @@ function SheetContent({
             <SheetPrimitive.Title className="sr-only">
               Loading
             </SheetPrimitive.Title>
+            <SheetPrimitive.Description className="sr-only">
+              Loading drawer content
+            </SheetPrimitive.Description>
             <DrawerContentSkeleton />
           </>
+        ) : skipSkeleton ? (
+          <FreezeOnExit frozen={isClosing}>{children}</FreezeOnExit>
         ) : (
-          children
+          <div className="contents apple-reveal-children">
+            <FreezeOnExit frozen={isClosing}>{children}</FreezeOnExit>
+          </div>
         )}
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>

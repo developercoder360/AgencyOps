@@ -175,14 +175,17 @@ export function SidebarContent({
                       onClick={onNavigate}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+                        "group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-all duration-200 ease-apple-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
                         collapsed && "justify-center px-0",
                         isActive
                           ? "bg-white/18 font-medium text-white shadow-xs ring-1 ring-white/20"
                           : "text-white/75 hover:bg-white/10 hover:text-white"
                       )}
                     >
-                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      <Icon
+                        className="size-4 shrink-0 transition-transform duration-200 ease-apple-out group-hover:scale-105"
+                        aria-hidden="true"
+                      />
                       {!collapsed ? (
                         <span className="flex-1 truncate">{item.label}</span>
                       ) : null}

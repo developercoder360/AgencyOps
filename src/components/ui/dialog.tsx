@@ -8,6 +8,15 @@ import { Button } from "@/components/ui/button"
 import { ModalContentSkeleton } from "@/components/shared/page-skeletons"
 import { XIcon } from "lucide-react"
 
+const DialogOpenContext = React.createContext<boolean | undefined>(undefined)
+
+const FreezeOnExit = React.memo(
+  function FreezeOnExit({ children }: { frozen: boolean; children: React.ReactNode }) {
+    return <>{children}</>
+  },
+  (_prev, next) => next.frozen
+)
+
 function Dialog({
   open,
   onOpenChange,
@@ -33,12 +42,14 @@ function Dialog({
   }, [open, onOpenChange])
 
   return (
-    <DialogPrimitive.Root
-      data-slot="dialog"
-      open={open}
-      onOpenChange={onOpenChange}
-      {...props}
-    />
+    <DialogOpenContext.Provider value={open}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        open={open}
+        onOpenChange={onOpenChange}
+        {...props}
+      />
+    </DialogOpenContext.Provider>
   )
 }
 
@@ -68,7 +79,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/25 dark:bg-black/45 supports-backdrop-filter:backdrop-blur-[6px] data-[state=open]:animate-apple-overlay-in data-[state=closed]:animate-apple-overlay-out data-[state=closed]:pointer-events-none",
         className
       )}
       {...props}
@@ -86,24 +97,24 @@ function DialogContent({
   showCloseButton?: boolean
   skipSkeleton?: boolean
 }) {
-  const [isOpening, setIsOpening] = React.useState(!skipSkeleton)
+  const open = React.useContext(DialogOpenContext)
+  const isClosing = open === false
+  const [settled, setSettled] = React.useState(skipSkeleton)
+  const isOpening = !skipSkeleton && !settled
 
   React.useEffect(() => {
-    if (skipSkeleton) {
-      setIsOpening(false)
-      return
-    }
-    setIsOpening(true)
-    const timer = window.setTimeout(() => setIsOpening(false), 180)
+    if (skipSkeleton || isClosing || settled) return
+    const timer = window.setTimeout(() => setSettled(true), 180)
     return () => window.clearTimeout(timer)
-  }, [skipSkeleton])
+  }, [skipSkeleton, isClosing, settled])
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 outline-none will-change-transform sm:max-w-sm data-[state=open]:animate-apple-dialog-in data-[state=closed]:animate-apple-dialog-out data-[state=closed]:pointer-events-none",
           className
         )}
         {...props}
@@ -113,10 +124,17 @@ function DialogContent({
             <DialogPrimitive.Title className="sr-only">
               Loading
             </DialogPrimitive.Title>
+            <DialogPrimitive.Description className="sr-only">
+              Loading dialog content
+            </DialogPrimitive.Description>
             <ModalContentSkeleton />
           </>
+        ) : skipSkeleton ? (
+          <FreezeOnExit frozen={isClosing}>{children}</FreezeOnExit>
         ) : (
-          children
+          <div className="contents apple-reveal-children">
+            <FreezeOnExit frozen={isClosing}>{children}</FreezeOnExit>
+          </div>
         )}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>

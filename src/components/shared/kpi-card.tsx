@@ -27,14 +27,19 @@ export function KpiCard({
   footer,
 }: KpiCardProps) {
   return (
-    <Card className={cn("py-4 transition-shadow hover:shadow-sm", className)}>
+    <Card
+      className={cn(
+        "py-4 transition-all duration-300 ease-apple-out hover:-translate-y-0.5 hover:shadow-md hover:ring-foreground/15",
+        className
+      )}
+    >
       <CardContent className="space-y-3">
         <div className="flex items-start justify-between gap-2">
           <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             {title}
           </span>
           {icon ? (
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary dark:bg-primary/15">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary transition-transform duration-300 ease-apple-spring group-hover/card:scale-105 dark:bg-primary/15">
               {icon}
             </div>
           ) : null}

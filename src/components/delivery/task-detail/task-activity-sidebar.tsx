@@ -622,6 +622,7 @@ export function TaskActivitySidebar({
             variant="comment"
             onChange={(out) => setDraftDoc(out as Record<string, unknown>)}
             onSubmit={() => handleSubmit()}
+            showSendButton
             canSubmit={hasDraftText || pendingAttachments.length > 0}
             mentionItems={users.map((u) => ({
               id: u.id,

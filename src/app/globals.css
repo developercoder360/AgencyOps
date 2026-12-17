@@ -1,8 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant data-open (&:where([data-state="open"], [data-open]:not([data-open="false"])));
+@custom-variant data-closed (&:where([data-state="closed"], [data-closed]:not([data-closed="false"])));
 
 @theme inline {
   --color-background: var(--background);
@@ -115,6 +116,311 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+}
+
+@theme {
+  /* Apple HIG-inspired easing curves */
+  --ease-apple-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-apple-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-apple-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --ease-apple-popover: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-apple-exit: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Overlay backdrops */
+  --animate-apple-overlay-in: apple-overlay-in 300ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-apple-overlay-out: apple-overlay-out 200ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+
+  /* Modals & alert dialogs */
+  --animate-apple-dialog-in: apple-dialog-in 320ms cubic-bezier(0.22, 1.12, 0.36, 1) backwards;
+  --animate-apple-dialog-out: apple-dialog-out 190ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  --animate-apple-alert-in: apple-dialog-in 260ms cubic-bezier(0.22, 1.12, 0.36, 1) backwards;
+  --animate-apple-alert-out: apple-dialog-out 160ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+
+  /* Sheets / drawers */
+  --animate-apple-sheet-in-right: apple-sheet-in-right 380ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  --animate-apple-sheet-out-right: apple-sheet-out-right 250ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  --animate-apple-sheet-in-left: apple-sheet-in-left 380ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  --animate-apple-sheet-out-left: apple-sheet-out-left 250ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  --animate-apple-sheet-in-top: apple-sheet-in-top 360ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  --animate-apple-sheet-out-top: apple-sheet-out-top 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  --animate-apple-sheet-in-bottom: apple-sheet-in-bottom 380ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
+  --animate-apple-sheet-out-bottom: apple-sheet-out-bottom 250ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+
+  /* Popovers, dropdowns, selects & tooltips */
+  --animate-apple-popover-in: apple-popover-in 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-apple-popover-out: apple-popover-out 140ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  --animate-apple-tooltip-in: apple-popover-in 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-apple-tooltip-out: apple-popover-out 100ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+
+  /* Route, tab, content reveal & micro-interactions */
+  --animate-apple-page-in: apple-page-in 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-apple-tab-in: apple-tab-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  --animate-apple-check-in: apple-check-in 180ms cubic-bezier(0.22, 1.12, 0.36, 1) backwards;
+
+  @keyframes apple-overlay-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes apple-overlay-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes apple-dialog-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0) scale3d(0.96, 0.96, 1);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    }
+  }
+
+  @keyframes apple-dialog-out {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0) scale3d(0.97, 0.97, 1);
+    }
+  }
+
+  @keyframes apple-sheet-in-right {
+    from {
+      opacity: 0.9;
+      transform: translate3d(100%, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-out-right {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0.9;
+      transform: translate3d(100%, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-in-left {
+    from {
+      opacity: 0.9;
+      transform: translate3d(-100%, 0, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-out-left {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0.9;
+      transform: translate3d(-100%, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-in-top {
+    from {
+      opacity: 0.9;
+      transform: translate3d(0, -100%, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-out-top {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0.9;
+      transform: translate3d(0, -100%, 0);
+    }
+  }
+
+  @keyframes apple-sheet-in-bottom {
+    from {
+      opacity: 0.9;
+      transform: translate3d(0, 100%, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-sheet-out-bottom {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      opacity: 0.9;
+      transform: translate3d(0, 100%, 0);
+    }
+  }
+
+  @keyframes apple-popover-in {
+    from {
+      opacity: 0;
+      transform: translate3d(var(--apple-x, 0px), var(--apple-y, 0px), 0) scale3d(0.96, 0.96, 1);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    }
+  }
+
+  @keyframes apple-popover-out {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(var(--apple-x, 0px), var(--apple-y, 0px), 0) scale3d(0.97, 0.97, 1);
+    }
+  }
+
+  @keyframes apple-page-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-tab-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 4px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes apple-check-in {
+    from {
+      opacity: 0;
+      transform: scale3d(0.6, 0.6, 1);
+    }
+    to {
+      opacity: 1;
+      transform: scale3d(1, 1, 1);
+    }
+  }
+}
+
+@keyframes apple-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes apple-shimmer {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@layer components {
+  /* Smooth reveal when drawer/modal swaps skeleton -> real content */
+  .apple-reveal-children > * {
+    animation: apple-reveal 260ms var(--ease-apple-out) backwards;
+  }
+
+  /* Directional offsets for origin-aware popovers, menus, selects & tooltips */
+  .apple-floating-sides[data-side="bottom"] {
+    --apple-y: -5px;
+  }
+  .apple-floating-sides[data-side="top"] {
+    --apple-y: 5px;
+  }
+  .apple-floating-sides[data-side="right"] {
+    --apple-x: -5px;
+  }
+  .apple-floating-sides[data-side="left"] {
+    --apple-x: 5px;
+  }
+
+  /* GPU-composited Apple-style skeleton shimmer */
+  .apple-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translate3d(-100%, 0, 0);
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      oklch(1 0 0 / 50%) 44%,
+      oklch(1 0 0 / 72%) 50%,
+      oklch(1 0 0 / 50%) 56%,
+      transparent 100%
+    );
+    animation: apple-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    pointer-events: none;
+  }
+
+  .dark .apple-skeleton::after {
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      oklch(1 0 0 / 5%) 44%,
+      oklch(1 0 0 / 12%) 50%,
+      oklch(1 0 0 / 5%) 56%,
+      transparent 100%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-skeleton::after {
+    animation: none;
+    display: none;
+  }
+  [class*="animate-apple-"],
+  .apple-reveal-children > * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 
 @layer base {

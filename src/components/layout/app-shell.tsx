@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop collapsible sidebar */}
       <aside
         className={cn(
-          "sticky top-0 hidden h-dvh shrink-0 border-r border-border/40 transition-all duration-200 lg:block",
+          "sticky top-0 hidden h-dvh shrink-0 border-r border-border/40 transition-[width] duration-300 ease-apple-sheet lg:block",
           collapsed ? "w-[68px]" : "w-64"
         )}
       >
@@ -38,6 +38,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SheetContent
           side="left"
           showCloseButton={false}
+          skipSkeleton
           className="w-64 border-r-0 p-0"
         >
           <SheetTitle className="sr-only">Navigation menu</SheetTitle>
@@ -56,7 +57,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="mx-auto w-full max-w-[1440px]">
             {!isChatsRoute ? <AppBreadcrumbs /> : null}
-            {children}
+            <div key={pathname} className="min-w-0 animate-apple-page-in">
+              {children}
+            </div>
           </div>
         </main>
       </div>

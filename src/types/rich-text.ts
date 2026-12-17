@@ -100,6 +100,7 @@ export interface RichTextEditorProps {
   onToggleAttachFile?: (file: AttachableFileItem) => void
   onSubmit?: () => void
   canSubmit?: boolean
+  showSendButton?: boolean
   toolbarItems?: ToolbarItemKey[]
   draftKey?: string
   "aria-label"?: string

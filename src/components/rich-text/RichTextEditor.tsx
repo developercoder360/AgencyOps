@@ -67,6 +67,7 @@ export function RichTextEditor({
   onToggleAttachFile,
   onSubmit,
   canSubmit,
+  showSendButton = false,
   toolbarItems,
   draftKey,
   "aria-label": ariaLabelProp,
@@ -507,7 +508,7 @@ export function RichTextEditor({
             ) : null}
           </div>
 
-          {onSubmit ? (
+          {onSubmit && showSendButton ? (
             <div className="flex items-center gap-2">
               <span className="hidden text-[10px] sm:inline">Ctrl+Enter</span>
               <Button
