@@ -1505,7 +1505,7 @@ export function ProjectDetailClient({
         onOpenChange={(open) => !open && setRemoveMemberTarget(null)}
         title={`Remove ${removeMemberTarget?.name ?? "member"} from project?`}
         description={`${removeMemberTarget?.name ?? "This member"} will be removed from ${project.code} (${project.name}). Their assigned tasks will remain intact.`}
-        confirmLabel="Remove Member"
+        confirmText="Remove Member"
         onConfirm={() => {
           if (!removeMemberTarget) return
           handleRemoveMember(removeMemberTarget.id)

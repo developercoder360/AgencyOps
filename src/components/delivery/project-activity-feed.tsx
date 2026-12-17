@@ -112,7 +112,7 @@ export function ProjectActivityFeed({
     for (const task of tasks) {
       // Task activity events (status changes, assignments, updates, etc.)
       for (const ev of task.activity ?? []) {
-        const isQa = ev.kind === "qa"
+        const isQa = ev.type === "qa"
         const detail =
           ev.fromValue && ev.toValue
             ? `${ev.action}: ${ev.fromValue} → ${ev.toValue}`

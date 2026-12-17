@@ -1214,10 +1214,7 @@ export function QaDashboardClient() {
       {/* Task detail drawer when clicking any task row */}
       <TaskDetailPanel
         taskId={activeTaskId}
-        open={Boolean(activeTaskId)}
-        onOpenChange={(open) => {
-          if (!open) closeTask()
-        }}
+        onClose={closeTask}
       />
     </div>
   )

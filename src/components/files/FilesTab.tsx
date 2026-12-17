@@ -782,7 +782,7 @@ function FilesTabInner({
 
     const actorName =
       users.find((u) => u.id === activeUserId)?.name ||
-      moveTarget.uploadedByName ||
+      moveTarget.uploadedBy ||
       "Team Member"
     const nowDate = new Date().toISOString().slice(0, 10)
 

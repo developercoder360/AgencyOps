@@ -135,6 +135,7 @@ export function TaskActivitySidebar({
     React.useState<Record<string, unknown>>(EMPTY_DOC)
 
   const feedScrollRef = React.useRef<HTMLDivElement | null>(null)
+  const composerFormRef = React.useRef<HTMLFormElement | null>(null)
   const isNearBottomRef = React.useRef(true)
 
   // Build unified chronological timeline (oldest → newest at bottom)
@@ -336,7 +337,11 @@ export function TaskActivitySidebar({
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => composerRef.current?.focus({ preventScroll: true })}
+                onClick={() =>
+                  composerFormRef.current
+                    ?.querySelector<HTMLElement>('[contenteditable="true"]')
+                    ?.focus({ preventScroll: true })
+                }
               >
                 Write first comment
               </Button>
@@ -587,6 +592,7 @@ export function TaskActivitySidebar({
 
       {/* Pinned Comment Composer */}
       <form
+        ref={composerFormRef}
         onSubmit={handleSubmit}
         className="shrink-0 border-t border-border bg-card p-3"
       >
