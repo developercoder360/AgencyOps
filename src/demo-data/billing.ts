@@ -7,6 +7,7 @@ import type {
 import crmSnapshot from "./crm-real-snapshot.json"
 import marketingRealData from "./marketing-real-data.json"
 import { MOCK_BRANDS } from "./brands"
+import { MOCK_LEADS } from "./leads"
 import { MOCK_USERS } from "./users"
 
 function mapGateway(raw: string): PaymentGateway {
@@ -32,14 +33,15 @@ function mapStatus(raw: string): PaymentStatus {
 export const MOCK_INVOICES: Invoice[] = crmSnapshot.invoices.map((inv, idx) => {
   const brand = MOCK_BRANDS[idx % MOCK_BRANDS.length]
   const creator = MOCK_USERS[idx % MOCK_USERS.length]
+  const lead = MOCK_LEADS.find((l) => l.id === inv.leadId)
   const amount = inv.amount > 0 ? inv.amount : 1200
   const status = mapStatus(inv.status)
 
   return {
     id: inv.id,
     invoiceNumber: `INV-${inv.rawId}`,
-    clientName: `Lead #${inv.leadRawId}`,
-    clientEmail: `billing-${inv.leadRawId}@client.com`,
+    clientName: lead?.name ?? `Lead #${inv.leadRawId}`,
+    clientEmail: lead?.email ?? `billing-${inv.leadRawId}@client.com`,
     clientCompany: brand.name,
     brandId: brand.id,
     brandName: brand.name,

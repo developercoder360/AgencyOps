@@ -14,6 +14,7 @@ import {
   type FacetedFilterConfig,
 } from "@/components/data-table"
 import {
+  BrandBadge,
   GatewayBadge,
   PageHeader,
   StatusBadge,
@@ -195,9 +196,11 @@ export default function TransactionsPage() {
         accessorKey: "brandName",
         header: "Brand",
         cell: ({ row }) => (
-          <Badge variant="outline" className="font-normal">
-            {row.original.brandName}
-          </Badge>
+          <BrandBadge
+            brandId={row.original.brandId}
+            brandName={row.original.brandName}
+            brands={brands}
+          />
         ),
       },
       {
@@ -264,7 +267,7 @@ export default function TransactionsPage() {
         ),
       },
     ],
-    []
+    [brands]
   )
 
   const facetedFilters = React.useMemo<FacetedFilterConfig[]>(

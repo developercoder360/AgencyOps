@@ -380,7 +380,7 @@ export default function InvoicesPage() {
           <div>
             <div className="font-medium">{row.original.clientName}</div>
             <div className="text-xs text-muted-foreground">
-              {row.original.clientCompany}
+              {row.original.clientEmail}
             </div>
           </div>
         ),
@@ -675,10 +675,10 @@ export default function InvoicesPage() {
                     <StatusBadge status={selectedInvoice.status} />
                   </div>
                   <SheetTitle className="mt-1 text-xl">
-                    {selectedInvoice.clientCompany}
+                    {selectedInvoice.clientName}
                   </SheetTitle>
                   <SheetDescription>
-                    {selectedInvoice.clientName} • {selectedInvoice.clientEmail}
+                    {selectedInvoice.clientEmail}
                   </SheetDescription>
                 </SheetHeader>
 
@@ -1197,9 +1197,6 @@ function ClientSearchSelect({
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-semibold text-primary">
-                          {client.code}
-                        </span>
                         <span className="truncate font-medium text-foreground">
                           {client.name}
                         </span>
@@ -1492,10 +1489,10 @@ function InvoiceForm({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-input bg-muted/50 px-3 py-2 text-xs opacity-85 cursor-not-allowed">
               <div className="min-w-0">
                 <div className="font-medium text-foreground">
-                  {editingInvoice.clientCompany}
+                  {editingInvoice.clientName}
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {editingInvoice.clientName} • {editingInvoice.clientEmail}
+                  {editingInvoice.clientEmail}
                 </div>
               </div>
               <div className="flex items-center gap-2">
