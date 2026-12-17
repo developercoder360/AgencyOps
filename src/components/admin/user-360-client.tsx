@@ -16,6 +16,7 @@ import {
   DollarSign,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   TrendingDown,
   TrendingUp,
@@ -27,6 +28,7 @@ import {
 } from "@/components/delivery/task-detail"
 import { BrandBadge, PageHeader, StatusBadge } from "@/components/shared"
 import { UserPermissionsTab } from "@/components/admin/user-permissions-tab"
+import { UserFormDrawer } from "@/components/users/user-form-drawer"
 import { ProgressBar } from "@/components/tremor"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -114,6 +116,8 @@ function getMonthRange(todayIso: string): { start: string; end: string; label: s
 export function User360Client({ user }: { user: StaffUser }) {
   const {
     brands,
+    departments,
+    teams,
     invoices,
     transactions,
     attendanceRecords,
@@ -138,6 +142,7 @@ export function User360Client({ user }: { user: StaffUser }) {
   )
   const [salesMinAmount, setSalesMinAmount] = React.useState("")
   const [salesMaxAmount, setSalesMaxAmount] = React.useState("")
+  const [editDrawerOpen, setEditDrawerOpen] = React.useState(false)
 
   const empId = React.useMemo(() => getEmpId(user), [user])
 
@@ -148,6 +153,46 @@ export function User360Client({ user }: { user: StaffUser }) {
         .filter((b): b is NonNullable<typeof b> => Boolean(b)),
     [brands, user.brandIds]
   )
+
+  const hodDepartments = React.useMemo(
+    () => departments.filter((d) => d.headIds.includes(user.id)),
+    [departments, user.id]
+  )
+
+  const leadTeamIds = React.useMemo(
+    () =>
+      new Set(
+        teams
+          .filter(
+            (t) =>
+              (t.leadIds ?? []).includes(user.id) || t.leadId === user.id
+          )
+          .map((t) => t.id)
+      ),
+    [teams, user.id]
+  )
+
+  const userTeams = React.useMemo(() => {
+    const ids = new Set<string>(user.teamIds ?? [])
+    if (user.teamId) ids.add(user.teamId)
+    return teams.filter(
+      (t) =>
+        ids.has(t.id) ||
+        t.memberIds.includes(user.id) ||
+        leadTeamIds.has(t.id)
+    )
+  }, [leadTeamIds, teams, user.id, user.teamId, user.teamIds])
+
+  const departmentLabel = React.useMemo(() => {
+    const names = Array.from(
+      new Set([
+        ...hodDepartments.map((d) => d.name),
+        ...userTeams.map((t) => t.department),
+        ...(user.department ? [user.department] : []),
+      ])
+    ).filter(Boolean)
+    return names.length > 0 ? names.join(", ") : "Unassigned"
+  }, [hodDepartments, user.department, userTeams])
 
   const attendance = React.useMemo(
     () => attendanceRecords.filter((a) => a.userId === user.id),
@@ -495,13 +540,30 @@ export function User360Client({ user }: { user: StaffUser }) {
         description={`${user.designation || user.role} • ${user.department} • ${user.teamName}`}
         badge={<StatusBadge status={user.status} />}
         actions={
-          <Button asChild variant="outline" size="sm" className="gap-1.5">
-            <Link href="/users">
-              <ArrowLeft className="size-4" />
-              Back to Users
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setEditDrawerOpen(true)}
+            >
+              <Pencil className="size-3.5" />
+              Edit User
+            </Button>
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
+              <Link href="/users">
+                <ArrowLeft className="size-4" />
+                Back to Users
+              </Link>
+            </Button>
+          </div>
         }
+      />
+
+      <UserFormDrawer
+        open={editDrawerOpen}
+        onOpenChange={setEditDrawerOpen}
+        editingUser={user}
       />
 
       {/* Profile Overview Card */}
@@ -529,6 +591,20 @@ export function User360Client({ user }: { user: StaffUser }) {
                   <Badge variant="outline" className="font-mono text-xs">
                     {empId}
                   </Badge>
+                  {hodDepartments.length > 0 ? (
+                    <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 border-amber-500/30 text-xs font-medium">
+                      HOD
+                      {hodDepartments.length === 1
+                        ? ` • ${hodDepartments[0].name}`
+                        : ` (${hodDepartments.length})`}
+                    </Badge>
+                  ) : null}
+                  {leadTeamIds.size > 0 ? (
+                    <Badge className="bg-indigo-500/15 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300 border-indigo-500/30 text-xs font-medium">
+                      Team Lead
+                      {leadTeamIds.size > 1 ? ` (${leadTeamIds.size})` : ""}
+                    </Badge>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
@@ -543,6 +619,12 @@ export function User360Client({ user }: { user: StaffUser }) {
                     <CalendarIcon className="size-3.5" />
                     Joined {user.joinedAt}
                   </span>
+                  {user.status === "Inactive" && user.resignationDate ? (
+                    <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
+                      <CalendarIcon className="size-3.5" />
+                      Resigned {user.resignationDate}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -585,13 +667,48 @@ export function User360Client({ user }: { user: StaffUser }) {
               </div>
               <div className="font-medium text-foreground">{shiftLabel}</div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <Building2 className="size-3.5" />
                 <span>Department &amp; Teams</span>
               </div>
-              <div className="font-medium text-foreground">
-                {user.department} &bull; {user.teamName}
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-foreground">
+                    {departmentLabel}
+                  </span>
+                  {hodDepartments.length > 0 ? (
+                    <Badge
+                      variant="secondary"
+                      className="px-1.5 py-0 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                    >
+                      HOD
+                    </Badge>
+                  ) : null}
+                </div>
+                {userTeams.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    {userTeams.map((team) => {
+                      const isLead = leadTeamIds.has(team.id)
+                      return (
+                        <Badge
+                          key={team.id}
+                          variant={isLead ? "default" : "outline"}
+                          className="gap-1 px-2 py-0 text-[10px] font-normal"
+                        >
+                          <span>{team.name}</span>
+                          {isLead ? (
+                            <span className="font-semibold">• Lead</span>
+                          ) : null}
+                        </Badge>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-muted-foreground">
+                    {user.teamName || "No teams assigned"}
+                  </div>
+                )}
               </div>
             </div>
             <div className="space-y-1">

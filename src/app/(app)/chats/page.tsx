@@ -12,21 +12,13 @@ import {
   ExternalLink,
   MessageSquare,
   Paperclip,
-  Pin,
-  PinOff,
   Reply,
   Search,
-  Send,
-  SmilePlus,
   Trash2,
   X,
 } from "lucide-react"
 import { useAppState } from "@/components/providers/app-state-provider"
-import {
-  AvatarGroup,
-  ConfirmDeleteDialog,
-  PageHeader,
-} from "@/components/shared"
+import { PageHeader } from "@/components/shared"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,11 +31,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import {
   EMPTY_DOC,
   RichTextEditorSkeleton,
@@ -64,7 +51,6 @@ import { useStore } from "@/lib/store"
 import type { ChatMessage, ChatMessageAttachment, ChatThread } from "@/types"
 import { cn } from "cn"
 
-const QUICK_EMOJIS = ["👍", "✅", "🔥", "❤️"] as const
 const CURRENT_USER_ID = "usr-admin"
 
 function renderMessageWithMentions(content: string): React.ReactNode {
@@ -94,22 +80,17 @@ export default function ChatsPage() {
     sendMessage,
     editMessage,
     deleteMessage,
-    toggleMessageReaction,
-    togglePinMessage,
-    deleteChatThread,
     markThreadRead,
   } = useStore()
 
   // Thread list state
   const [activeId, setActiveId] = React.useState<string>("")
   const [search, setSearch] = React.useState("")
+  const [threadFilter, setThreadFilter] = React.useState<"all" | "unread">("all")
   const [mobileShowThread, setMobileShowThread] = React.useState(false)
-
-  // Active thread UI state
-  const [msgSearchOpen, setMsgSearchOpen] = React.useState(false)
-  const [msgSearch, setMsgSearch] = React.useState("")
-  const [deleteThreadTarget, setDeleteThreadTarget] =
-    React.useState<ChatThread | null>(null)
+  const [activeThreadUnreadIds, setActiveThreadUnreadIds] = React.useState<
+    Set<string>
+  >(() => new Set())
 
   // Composer state
   const [draftDoc, setDraftDoc] = React.useState<Record<string, unknown>>(EMPTY_DOC)
@@ -139,6 +120,21 @@ export default function ChatsPage() {
     )
   }, [chatThreads, search])
 
+  const unreadThreads = React.useMemo(
+    () => filteredThreads.filter((t) => t.unreadCount > 0),
+    [filteredThreads]
+  )
+
+  const readThreads = React.useMemo(
+    () => filteredThreads.filter((t) => t.unreadCount === 0),
+    [filteredThreads]
+  )
+
+  const totalUnreadThreadsCount = React.useMemo(
+    () => chatThreads.filter((t) => t.unreadCount > 0).length,
+    [chatThreads]
+  )
+
   const activeThread = React.useMemo(
     () => chatThreads.find((t) => t.id === activeId) ?? chatThreads[0],
     [chatThreads, activeId]
@@ -149,40 +145,45 @@ export default function ChatsPage() {
     [projects, activeThread?.projectId]
   )
 
-  const activeParticipants = React.useMemo(
-    () =>
-      users.filter((u) => activeThread?.participantIds.includes(u.id)),
-    [users, activeThread]
-  )
+  const effectiveUnreadMsgIds = React.useMemo(() => {
+    if (!activeThread) return new Set<string>()
+    if (activeThread.unreadCount > 0) {
+      return new Set(
+        activeThread.messages
+          .filter((m) => m.senderId !== CURRENT_USER_ID)
+          .map((m) => m.id)
+      )
+    }
+    return activeThreadUnreadIds
+  }, [activeThread, activeThreadUnreadIds])
 
-  const filteredMessages = React.useMemo(() => {
-    if (!activeThread) return []
-    const q = msgSearch.trim().toLowerCase()
-    if (!q) return activeThread.messages
-    return activeThread.messages.filter(
-      (m) =>
-        m.content.toLowerCase().includes(q) ||
-        m.senderName.toLowerCase().includes(q) ||
-        (m.attachment && m.attachment.toLowerCase().includes(q)) ||
-        m.attachments?.some((a) => a.name.toLowerCase().includes(q))
+  const firstUnreadMsgIndex = React.useMemo(() => {
+    if (!activeThread || effectiveUnreadMsgIds.size === 0) return -1
+    return activeThread.messages.findIndex((m) =>
+      effectiveUnreadMsgIds.has(m.id)
     )
-  }, [activeThread, msgSearch])
-
-  const pinnedMessages = React.useMemo(
-    () => activeThread?.messages.filter((m) => m.pinned) ?? [],
-    [activeThread]
-  )
+  }, [activeThread, effectiveUnreadMsgIds])
 
   React.useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [activeThread?.id, activeThread?.messages.length])
 
   function selectThread(threadId: string) {
+    const target = chatThreads.find((t) => t.id === threadId)
+    if (target && target.unreadCount > 0) {
+      setActiveThreadUnreadIds(
+        new Set(
+          target.messages
+            .filter((m) => m.senderId !== CURRENT_USER_ID)
+            .map((m) => m.id)
+        )
+      )
+    } else {
+      setActiveThreadUnreadIds(new Set())
+    }
     setActiveId(threadId)
     setMobileShowThread(true)
     setReplyingTo(null)
-    setMsgSearch("")
-    setMsgSearchOpen(false)
     markThreadRead(threadId)
     const totalUnread = chatThreads
       .filter((t) => t.id !== threadId)
@@ -205,6 +206,7 @@ export default function ChatsPage() {
 
     setDraftDoc(EMPTY_DOC)
     setReplyingTo(null)
+    setActiveThreadUnreadIds(new Set())
   }
 
   function handleSaveEdit(e: React.FormEvent) {
@@ -217,22 +219,81 @@ export default function ChatsPage() {
     toast.success("Message updated")
   }
 
-  function handleConfirmDeleteThread() {
-    if (!deleteThreadTarget) return
-    const targetId = deleteThreadTarget.id
-    deleteChatThread(targetId)
-    toast.success(`Removed chat thread for ${deleteThreadTarget.projectName}`)
-    if (activeId === targetId) {
-      setActiveId(chatThreads.find((t) => t.id !== targetId)?.id ?? "")
-    }
-    setDeleteThreadTarget(null)
+  function renderThreadItem(thread: ChatThread) {
+    const isSelected = thread.id === activeThread?.id
+    const isUnread = thread.unreadCount > 0
+    return (
+      <button
+        key={thread.id}
+        type="button"
+        onClick={() => selectThread(thread.id)}
+        className={cn(
+          "flex w-full min-w-0 flex-col gap-1.5 border-l-[3px] px-3.5 py-3 text-left transition-colors",
+          isUnread
+            ? "border-l-[#1F63C8] bg-sky-50/50 hover:bg-sky-50/90 dark:border-l-sky-400 dark:bg-sky-950/20 dark:hover:bg-sky-950/35"
+            : "border-l-transparent hover:bg-muted/50",
+          isSelected && "bg-accent/80 hover:bg-accent/80 dark:bg-accent/70"
+        )}
+      >
+        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {isUnread ? (
+              <span
+                className="size-2 shrink-0 rounded-full bg-[#1F63C8] dark:bg-sky-400"
+                aria-label="Unread"
+              />
+            ) : null}
+            <span
+              className={cn(
+                "truncate text-sm text-foreground",
+                isUnread ? "font-semibold" : "font-medium"
+              )}
+            >
+              {thread.projectName}
+            </span>
+          </span>
+          <span
+            className={cn(
+              "shrink-0 whitespace-nowrap text-[11px]",
+              isUnread
+                ? "font-medium text-[#1F63C8] dark:text-sky-400"
+                : "text-muted-foreground"
+            )}
+          >
+            {thread.lastMessageAt}
+          </span>
+        </div>
+        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-xs",
+              isUnread
+                ? "font-medium text-foreground/85"
+                : "text-muted-foreground"
+            )}
+          >
+            {thread.lastMessagePreview}
+          </span>
+          {isUnread ? (
+            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1F63C8] px-1.5 text-[10px] font-semibold text-white tabular-nums dark:bg-sky-500 dark:text-slate-950">
+              {thread.unreadCount}
+            </span>
+          ) : null}
+        </div>
+        <div className="pt-0.5">
+          <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">
+            {thread.brandName}
+          </Badge>
+        </div>
+      </button>
+    )
   }
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Project Chats"
-        description="Real-time internal project threads with replies, @mentions, reactions, and deliverable attachments."
+        description="Real-time internal project threads with replies, @mentions, and deliverable attachments."
         badge={<Badge variant="secondary">{chatThreads.length} threads</Badge>}
       />
 
@@ -261,7 +322,7 @@ export default function ChatsPage() {
               mobileShowThread ? "hidden lg:flex" : "flex"
             )}
           >
-            <div className="border-b border-border p-3">
+            <div className="space-y-2 border-b border-border p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -272,58 +333,90 @@ export default function ChatsPage() {
                   className="h-8 pl-8 text-sm"
                 />
               </div>
+              <div className="inline-flex w-full rounded-lg bg-muted/70 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setThreadFilter("all")}
+                  className={cn(
+                    "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
+                    threadFilter === "all"
+                      ? "bg-background text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>All</span>
+                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                    {chatThreads.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setThreadFilter("unread")}
+                  className={cn(
+                    "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-all",
+                    threadFilter === "unread"
+                      ? "bg-background text-foreground shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>Unread</span>
+                  {totalUnreadThreadsCount > 0 ? (
+                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#1F63C8] px-1 text-[10px] font-semibold text-white tabular-nums dark:bg-sky-500 dark:text-slate-950">
+                      {totalUnreadThreadsCount}
+                    </span>
+                  ) : null}
+                </button>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <div className="divide-y divide-border">
-                {filteredThreads.length === 0 ? (
+              {threadFilter === "unread" ? (
+                unreadThreads.length === 0 ? (
                   <div className="p-8 text-center text-xs text-muted-foreground">
-                    No matching project channels found.
+                    No unread project chats.
                   </div>
                 ) : (
-                  filteredThreads.map((thread) => {
-                    const isSelected = thread.id === activeThread?.id
-                    return (
-                      <button
-                        key={thread.id}
-                        type="button"
-                        onClick={() => selectThread(thread.id)}
-                        className={cn(
-                          "flex w-full min-w-0 flex-col gap-1 p-3.5 text-left transition-colors hover:bg-muted/50",
-                          isSelected && "bg-primary/5"
-                        )}
-                      >
-                        <div className="flex w-full min-w-0 items-start justify-between gap-2">
-                          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                            {thread.projectName}
-                          </span>
-                          <span className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">
-                            {thread.lastMessageAt}
-                          </span>
+                  <div className="divide-y divide-border">
+                    {unreadThreads.map((thread) => renderThreadItem(thread))}
+                  </div>
+                )
+              ) : filteredThreads.length === 0 ? (
+                <div className="p-8 text-center text-xs text-muted-foreground">
+                  No matching project channels found.
+                </div>
+              ) : (
+                <div>
+                  {unreadThreads.length > 0 ? (
+                    <div>
+                      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-muted/40 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur-xs">
+                        <span className="inline-flex items-center gap-1.5 text-foreground">
+                          <span className="size-1.5 rounded-full bg-[#1F63C8] dark:bg-sky-400" />
+                          Unread
+                        </span>
+                        <span className="tabular-nums text-[11px] font-medium text-muted-foreground">
+                          {unreadThreads.length}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-border border-b border-border">
+                        {unreadThreads.map((thread) => renderThreadItem(thread))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {readThreads.length > 0 ? (
+                    <div>
+                      {unreadThreads.length > 0 ? (
+                        <div className="sticky top-0 z-10 border-b border-border bg-muted/50 px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur-xs">
+                          All Chats
                         </div>
-                        <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                            {thread.lastMessagePreview}
-                          </span>
-                          {thread.unreadCount > 0 ? (
-                            <Badge className="h-5 min-w-5 shrink-0 justify-center rounded-full px-1.5 text-[10px]">
-                              {thread.unreadCount}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        <div className="pt-0.5">
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] font-normal"
-                          >
-                            {thread.brandName}
-                          </Badge>
-                        </div>
-                      </button>
-                    )
-                  })
-                )}
-              </div>
+                      ) : null}
+                      <div className="divide-y divide-border">
+                        {readThreads.map((thread) => renderThreadItem(thread))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
           </div>
 
@@ -370,117 +463,25 @@ export default function ChatsPage() {
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {activeThread.brandName} • {activeParticipants.length}{" "}
-                          participants
+                          {activeThread.brandName}
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <div className="hidden sm:block">
-                        <AvatarGroup people={activeParticipants} max={4} />
-                      </div>
-                      <Button
-                        type="button"
-                        variant={msgSearchOpen ? "secondary" : "ghost"}
-                        size="icon-xs"
-                        onClick={() => {
-                          setMsgSearchOpen((v) => !v)
-                          if (msgSearchOpen) setMsgSearch("")
-                        }}
-                        title="Search in thread"
-                        aria-label="Search in thread"
-                      >
-                        <Search className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => setDeleteThreadTarget(activeThread)}
-                        title="Delete thread"
-                        aria-label="Delete thread"
-                        className="text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </div>
                   </div>
-
-                  {/* In-thread search bar */}
-                  {msgSearchOpen ? (
-                    <div className="flex shrink-0 items-center gap-2 border-b border-border bg-muted/30 px-4 py-2">
-                      <Search className="size-3.5 text-muted-foreground" />
-                      <Input
-                        autoFocus
-                        value={msgSearch}
-                        onChange={(e) => setMsgSearch(e.target.value)}
-                        placeholder="Search messages or attachments..."
-                        className="h-7 flex-1 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
-                      />
-                      {msgSearch ? (
-                        <span className="text-[11px] text-muted-foreground">
-                          {filteredMessages.length}{" "}
-                          {filteredMessages.length === 1 ? "match" : "matches"}
-                        </span>
-                      ) : null}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => {
-                          setMsgSearch("")
-                          setMsgSearchOpen(false)
-                        }}
-                        aria-label="Close message search"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  ) : null}
-
-                  {/* Pinned message banner */}
-                  {pinnedMessages.length > 0 ? (
-                    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-amber-500/5 px-4 py-2 text-xs">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Pin className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <span className="shrink-0 font-semibold text-foreground">
-                          Pinned ({pinnedMessages.length}):
-                        </span>
-                        <span className="truncate text-muted-foreground">
-                          {pinnedMessages[pinnedMessages.length - 1].senderName}
-                          : {pinnedMessages[pinnedMessages.length - 1].content}
-                        </span>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() =>
-                          togglePinMessage(
-                            activeThread.id,
-                            pinnedMessages[pinnedMessages.length - 1].id
-                          )
-                        }
-                        className="h-6 shrink-0 text-[11px]"
-                      >
-                        Unpin
-                      </Button>
-                    </div>
-                  ) : null}
 
                   {/* Messages */}
                   <div className="min-h-0 flex-1 overflow-y-auto p-4">
                     <div className="space-y-4">
-                      {filteredMessages.length === 0 ? (
+                      {activeThread.messages.length === 0 ? (
                         <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-                          {msgSearch
-                            ? "No messages match your search."
-                            : "No messages in this project channel yet. Send the first update below."}
+                          No messages in this project channel yet. Send the first update below.
                         </div>
                       ) : (
-                        filteredMessages.map((msg) => {
+                        activeThread.messages.map((msg, msgIndex) => {
                           const isSelf = msg.senderId === CURRENT_USER_ID
+                          const isUnreadMsg = effectiveUnreadMsgIds.has(msg.id)
+                          const showUnreadDivider =
+                            msgIndex === firstUnreadMsgIndex
                           const readers = users.filter((u) =>
                             msg.readByIds.includes(u.id)
                           )
@@ -490,32 +491,41 @@ export default function ChatsPage() {
                               : []),
                             ...(msg.attachments ?? []),
                           ]
-                          const reactionEntries = Object.entries(
-                            msg.reactions ?? {}
-                          ).filter(([, userIds]) => userIds.length > 0)
                           const isConfirmingDelete =
                             confirmDeleteMsgId === msg.id
 
                           return (
-                            <div
-                              key={msg.id}
-                              className={cn(
-                                "group flex items-start gap-2.5",
-                                isSelf && "flex-row-reverse"
-                              )}
-                            >
-                              <Avatar className="size-7 shrink-0">
-                                <AvatarFallback
-                                  className={cn(
-                                    "text-[10px] font-bold text-white",
-                                    isSelf
-                                      ? "bg-primary"
-                                      : "bg-muted-foreground"
-                                  )}
-                                >
-                                  {msg.senderInitials}
-                                </AvatarFallback>
-                              </Avatar>
+                            <React.Fragment key={msg.id}>
+                              {showUnreadDivider ? (
+                                <div className="flex items-center gap-3 py-1.5">
+                                  <div className="h-px flex-1 bg-border" />
+                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1F63C8]/25 bg-card px-2.5 py-0.5 text-[11px] font-medium text-[#1F63C8] shadow-2xs dark:border-sky-400/30 dark:text-sky-300">
+                                    <span className="size-1.5 rounded-full bg-[#1F63C8] dark:bg-sky-400" />
+                                    New · Unread
+                                  </span>
+                                  <div className="h-px flex-1 bg-border" />
+                                </div>
+                              ) : null}
+                              <div
+                                className={cn(
+                                  "group flex items-start gap-2.5",
+                                  isSelf && "flex-row-reverse"
+                                )}
+                              >
+                                <Avatar className="size-7 shrink-0">
+                                  <AvatarFallback
+                                    className={cn(
+                                      "text-[10px] font-semibold",
+                                      isSelf
+                                        ? "bg-[#1F63C8] text-white dark:bg-sky-600"
+                                        : isUnreadMsg
+                                          ? "bg-sky-100 text-[#1F63C8] dark:bg-sky-500/20 dark:text-sky-300"
+                                          : "bg-muted text-muted-foreground"
+                                    )}
+                                  >
+                                    {msg.senderInitials}
+                                  </AvatarFallback>
+                                </Avatar>
 
                               <div
                                 className={cn(
@@ -529,21 +539,18 @@ export default function ChatsPage() {
                                     isSelf && "flex-row-reverse"
                                   )}
                                 >
-                                  <span className="font-medium text-foreground">
+                                  <span className="font-semibold text-foreground">
                                     {msg.senderName}
                                   </span>
                                   <span>{msg.timestamp}</span>
+                                  {isUnreadMsg ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-[#1F63C8] dark:bg-sky-500/20 dark:text-sky-300">
+                                      <span className="size-1.5 rounded-full bg-[#1F63C8] dark:bg-sky-400" />
+                                      Unread
+                                    </span>
+                                  ) : null}
                                   {msg.edited ? (
                                     <span className="italic">(edited)</span>
-                                  ) : null}
-                                  {msg.pinned ? (
-                                    <Badge
-                                      variant="outline"
-                                      className="h-4 gap-0.5 border-amber-500/40 bg-amber-500/10 px-1 text-[9px] text-amber-700 dark:text-amber-300"
-                                    >
-                                      <Pin className="size-2.5" />
-                                      Pinned
-                                    </Badge>
                                   ) : null}
 
                                   {/* Hover actions */}
@@ -569,69 +576,6 @@ export default function ChatsPage() {
                                       className="rounded p-1 hover:bg-muted hover:text-foreground"
                                     >
                                       <Reply className="size-3" />
-                                    </button>
-
-                                    <Popover>
-                                      <PopoverTrigger asChild>
-                                        <button
-                                          type="button"
-                                          title="Add reaction"
-                                          aria-label="Add reaction"
-                                          className="rounded p-1 hover:bg-muted hover:text-foreground"
-                                        >
-                                          <SmilePlus className="size-3" />
-                                        </button>
-                                      </PopoverTrigger>
-                                      <PopoverContent
-                                        side="top"
-                                        align="center"
-                                        className="flex w-auto gap-1 p-1"
-                                      >
-                                        {QUICK_EMOJIS.map((emoji) => (
-                                          <button
-                                            key={emoji}
-                                            type="button"
-                                            onClick={() =>
-                                              toggleMessageReaction(
-                                                activeThread.id,
-                                                msg.id,
-                                                emoji,
-                                                CURRENT_USER_ID
-                                              )
-                                            }
-                                            className="rounded px-1.5 py-0.5 text-sm hover:bg-muted"
-                                          >
-                                            {emoji}
-                                          </button>
-                                        ))}
-                                      </PopoverContent>
-                                    </Popover>
-
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        togglePinMessage(
-                                          activeThread.id,
-                                          msg.id
-                                        )
-                                      }
-                                      title={
-                                        msg.pinned
-                                          ? "Unpin message"
-                                          : "Pin message"
-                                      }
-                                      aria-label={
-                                        msg.pinned
-                                          ? "Unpin message"
-                                          : "Pin message"
-                                      }
-                                      className="rounded p-1 hover:bg-muted hover:text-foreground"
-                                    >
-                                      {msg.pinned ? (
-                                        <PinOff className="size-3" />
-                                      ) : (
-                                        <Pin className="size-3" />
-                                      )}
                                     </button>
 
                                     {isSelf ? (
@@ -729,10 +673,12 @@ export default function ChatsPage() {
                                 {/* Message bubble */}
                                 <div
                                   className={cn(
-                                    "inline-block rounded-2xl px-3.5 py-2 text-left text-sm leading-relaxed",
+                                    "inline-block rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed",
                                     isSelf
-                                      ? "bg-primary text-primary-foreground"
-                                      : "bg-muted text-foreground"
+                                      ? "bg-[#1F63C8] text-white shadow-2xs dark:bg-sky-600 dark:text-white"
+                                      : isUnreadMsg
+                                        ? "border border-sky-200/80 border-l-[3px] border-l-[#1F63C8] bg-sky-50/70 text-slate-900 shadow-2xs dark:border-sky-800/60 dark:border-l-sky-400 dark:bg-sky-950/30 dark:text-slate-100"
+                                        : "border border-border/50 bg-muted/75 text-foreground"
                                   )}
                                 >
                                   {msg.richContent ? (
@@ -743,8 +689,10 @@ export default function ChatsPage() {
                                       editorClassName={cn(
                                         "min-h-0 max-h-none overflow-visible p-0 text-sm leading-relaxed",
                                         isSelf
-                                          ? "text-primary-foreground prose-invert"
-                                          : "text-foreground"
+                                          ? "text-white prose-invert"
+                                          : isUnreadMsg
+                                            ? "text-slate-900 dark:text-slate-100"
+                                            : "text-foreground"
                                       )}
                                     />
                                   ) : (
@@ -776,41 +724,6 @@ export default function ChatsPage() {
                                   </div>
                                 ) : null}
 
-                                {/* Reaction pills */}
-                                {reactionEntries.length > 0 ? (
-                                  <div className="flex flex-wrap gap-1">
-                                    {reactionEntries.map(([emoji, userIds]) => {
-                                      const reactedByMe =
-                                        userIds.includes(CURRENT_USER_ID)
-                                      return (
-                                        <button
-                                          key={emoji}
-                                          type="button"
-                                          onClick={() =>
-                                            toggleMessageReaction(
-                                              activeThread.id,
-                                              msg.id,
-                                              emoji,
-                                              CURRENT_USER_ID
-                                            )
-                                          }
-                                          className={cn(
-                                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors",
-                                            reactedByMe
-                                              ? "border-primary/40 bg-primary/10 text-primary"
-                                              : "border-border bg-background text-muted-foreground hover:bg-muted"
-                                          )}
-                                        >
-                                          <span>{emoji}</span>
-                                          <span className="font-mono text-[10px]">
-                                            {userIds.length}
-                                          </span>
-                                        </button>
-                                      )
-                                    })}
-                                  </div>
-                                ) : null}
-
                                 {/* Read Receipts */}
                                 {isSelf && readers.length > 0 ? (
                                   <Tooltip>
@@ -828,6 +741,7 @@ export default function ChatsPage() {
                                 ) : null}
                               </div>
                             </div>
+                            </React.Fragment>
                           )
                         })
                       )}
@@ -871,26 +785,12 @@ export default function ChatsPage() {
                         setDraftDoc(out as Record<string, unknown>)
                       }
                       onSubmit={() => handleSendMessage()}
+                      canSubmit={Boolean(docToPlainText(draftDoc).trim())}
                       placeholder={`Message ${activeThread.projectName}… (Ctrl+Enter to send)`}
                       ariaLabel="Message text"
                       minHeight="120px"
                       editorClassName="max-h-[220px] text-sm"
                     />
-
-                    <div className="mt-2 flex items-center justify-end gap-2">
-                      <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                        Ctrl+Enter to send
-                      </span>
-                      <Button
-                        type="submit"
-                        size="xs"
-                        disabled={!docToPlainText(draftDoc).trim()}
-                        className="gap-1.5 px-3"
-                      >
-                        <Send className="size-3" />
-                        Send
-                      </Button>
-                    </div>
                   </form>
                 </div>
               </div>
@@ -936,15 +836,6 @@ export default function ChatsPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Confirm Delete Thread Dialog */}
-      <ConfirmDeleteDialog
-        open={Boolean(deleteThreadTarget)}
-        onOpenChange={(open: boolean) => !open && setDeleteThreadTarget(null)}
-        title={`Delete Channel "${deleteThreadTarget?.projectName}"`}
-        description={`Are you sure you want to delete the chat thread for ${deleteThreadTarget?.projectName}? This removes all messages in the channel.`}
-        onConfirm={handleConfirmDeleteThread}
-      />
     </div>
   )
 }

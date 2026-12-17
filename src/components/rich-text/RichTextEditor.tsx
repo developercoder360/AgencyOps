@@ -507,7 +507,7 @@ export function RichTextEditor({
             ) : null}
           </div>
 
-          {variant === "comment" && onSubmit ? (
+          {onSubmit ? (
             <div className="flex items-center gap-2">
               <span className="hidden text-[10px] sm:inline">Ctrl+Enter</span>
               <Button

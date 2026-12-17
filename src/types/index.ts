@@ -207,28 +207,38 @@ export interface City {
   status: "Active" | "Inactive"
 }
 
+export type Gender = "Male" | "Female" | "Non-Binary" | "Prefer not to say"
+
 export interface StaffUser {
   id: string
   empId?: string
   name: string
   pseudoName?: string
   email: string
+  gender?: Gender
   role: Role
   designation?: string
   department: string
   teamId: string
+  teamIds?: string[]
   teamName: string
   brandIds: string[]
   avatarInitials: string
   avatarColor: string
   phone: string
   address?: string
+  streetAddress?: string
+  state?: string
+  postalCode?: string
+  country?: string
   about?: string
   shift?: string
+  shiftScheduleId?: string
   city: string
   timezone: string
   status: "Active" | "Inactive" | "On Leave"
   joinedAt: string
+  resignationDate?: string
   birthday: string
   monthlyTargetUsd: number
   redFlagCount: number

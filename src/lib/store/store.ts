@@ -424,16 +424,31 @@ export class StoreManager {
     const newUser: StaffUser = {
       brandIds: [],
       timezone: "America/New_York",
-      birthday: "1994-01-01",
-      monthlyTargetUsd: 10000,
+      birthday: "",
+      monthlyTargetUsd: 0,
       redFlagCount: 0,
       ...user,
       id: user.id || `usr-${crypto.randomUUID().slice(0, 8)}`,
       joinedAt: user.joinedAt || new Date().toISOString().slice(0, 10),
     }
+    const targetTeamIds = new Set(
+      newUser.teamIds && newUser.teamIds.length > 0
+        ? newUser.teamIds
+        : newUser.teamId
+          ? [newUser.teamId]
+          : []
+    )
     this.setAndPersist((s) => ({
       ...s,
       users: [...s.users, newUser],
+      teams:
+        targetTeamIds.size > 0
+          ? s.teams.map((t) =>
+              targetTeamIds.has(t.id) && !t.memberIds.includes(newUser.id)
+                ? { ...t, memberIds: [...t.memberIds, newUser.id] }
+                : t
+            )
+          : s.teams,
       leaveBalances: [
         ...s.leaveBalances,
         {
@@ -455,13 +470,39 @@ export class StoreManager {
   }
 
   public updateUser(id: string, updates: Partial<StaffUser>): void {
-    this.setAndPersist((s) => ({
-      ...s,
-      users: s.users.map((u) => (u.id === id ? { ...u, ...updates } : u)),
-      leaveBalances: updates.name
-        ? s.leaveBalances.map((b) => (b.userId === id ? { ...b, userName: updates.name! } : b))
-        : s.leaveBalances,
-    }))
+    this.setAndPersist((s) => {
+      const nextTeams =
+        updates.teamIds !== undefined
+          ? s.teams.map((t) => {
+              const shouldBeMember = updates.teamIds!.includes(t.id)
+              const isMember = t.memberIds.includes(id)
+              if (shouldBeMember && !isMember) {
+                return { ...t, memberIds: [...t.memberIds, id] }
+              }
+              if (!shouldBeMember && isMember) {
+                return { ...t, memberIds: t.memberIds.filter((m) => m !== id) }
+              }
+              return t
+            })
+          : s.teams
+      return {
+        ...s,
+        users: s.users.map((u) => (u.id === id ? { ...u, ...updates } : u)),
+        teams: nextTeams,
+        leaveBalances:
+          updates.name || updates.department
+            ? s.leaveBalances.map((b) =>
+                b.userId === id
+                  ? {
+                      ...b,
+                      userName: updates.name ?? b.userName,
+                      department: updates.department ?? b.department,
+                    }
+                  : b
+              )
+            : s.leaveBalances,
+      }
+    })
   }
 
   public deleteUser(id: string): DeletionCheckResult {
