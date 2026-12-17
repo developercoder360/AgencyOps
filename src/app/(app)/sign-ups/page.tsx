@@ -145,9 +145,13 @@ export default function SignUpsPage() {
           <DataTableColumnHeader column={column} title="Sign Up ID" />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => setSelected(row.original)}
+            className="font-mono text-xs font-semibold text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.code}
-          </span>
+          </button>
         ),
       },
       {
@@ -157,7 +161,13 @@ export default function SignUpsPage() {
           <DataTableColumnHeader column={column} title="Name" />
         ),
         cell: ({ row }) => (
-          <div className="font-medium text-foreground">{row.original.name}</div>
+          <button
+            type="button"
+            onClick={() => setSelected(row.original)}
+            className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+          >
+            {row.original.name}
+          </button>
         ),
       },
       {
@@ -318,7 +328,6 @@ export default function SignUpsPage() {
         facetedFilters={facetedFilters}
         dateField="createdAt"
         exportModule="Sign Ups"
-        onRowClick={setSelected}
       />
 
       <Sheet

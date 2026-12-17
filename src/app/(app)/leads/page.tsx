@@ -216,9 +216,13 @@ function LeadsPageContent() {
           <DataTableColumnHeader column={column} title="ID" />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => setSelectedLead(row.original)}
+            className="font-mono text-xs font-semibold text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.code}
-          </span>
+          </button>
         ),
       },
       {
@@ -227,9 +231,13 @@ function LeadsPageContent() {
           <DataTableColumnHeader column={column} title="Lead Name" />
         ),
         cell: ({ row }) => (
-          <div className="font-medium text-foreground">
+          <button
+            type="button"
+            onClick={() => setSelectedLead(row.original)}
+            className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.name}
-          </div>
+          </button>
         ),
       },
       {
@@ -422,7 +430,6 @@ function LeadsPageContent() {
         facetedFilters={facetedFilters}
         dateField="createdAt"
         exportModule="Leads"
-        onRowClick={(lead) => setSelectedLead(lead)}
       />
 
       {/* Show Lead Details Sheet with Location, Brand Badge & Tabs */}

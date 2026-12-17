@@ -250,9 +250,13 @@ export default function BrandsPage() {
           <DataTableColumnHeader column={column} title="Hash ID" />
         ),
         cell: ({ row }) => (
-          <span className="inline-flex items-center rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => openEdit(row.original)}
+            className="inline-flex items-center rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary hover:underline cursor-pointer"
+          >
             #{row.original.id.replace(/^#/, "")}
-          </span>
+          </button>
         ),
       },
       {
@@ -280,9 +284,13 @@ export default function BrandsPage() {
               </div>
             )}
             <div className="min-w-0 space-y-0.5">
-              <div className="truncate font-medium leading-none">
+              <button
+                type="button"
+                onClick={() => openEdit(row.original)}
+                className="truncate font-medium leading-none text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+              >
                 {row.original.name}
-              </div>
+              </button>
               <div className="flex items-center gap-1 text-xs text-muted-foreground line-clamp-1 max-w-[260px]">
                 <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
                 <span className="truncate">
@@ -421,7 +429,6 @@ export default function BrandsPage() {
         data={brands}
         searchPlaceholder="Search brands, domains, address or ID..."
         exportModule="Brands"
-        onRowClick={openEdit}
       />
 
       {/* Brand Create/Edit Sheet with Logo Upload Preview & Merchant API Keys */}

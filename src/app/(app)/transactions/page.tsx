@@ -172,9 +172,13 @@ export default function TransactionsPage() {
           <DataTableColumnHeader column={column} title="Transaction Ref" />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => setSelectedTx(row.original)}
+            className="font-mono text-xs font-semibold text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.txRef}
-          </span>
+          </button>
         ),
       },
       {
@@ -190,6 +194,15 @@ export default function TransactionsPage() {
         accessorKey: "clientName",
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title="Client" />
+        ),
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => setSelectedTx(row.original)}
+            className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+          >
+            {row.original.clientName}
+          </button>
         ),
       },
       {
@@ -414,7 +427,6 @@ export default function TransactionsPage() {
         hasExtraFilters={hasAmountFilter}
         onResetExtraFilters={resetAmountFilter}
         exportModule="Transactions Ledger"
-        onRowClick={setSelectedTx}
       />
 
       {/* Detail & Event History Dialog */}

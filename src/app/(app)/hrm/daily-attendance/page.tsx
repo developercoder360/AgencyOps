@@ -399,7 +399,13 @@ export default function DailyAttendancePage() {
         ),
         cell: ({ row }) => (
           <div>
-            <div className="font-medium">{row.original.userName}</div>
+            <button
+              type="button"
+              onClick={() => setSelected(row.original)}
+              className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+            >
+              {row.original.userName}
+            </button>
             <div className="text-xs text-muted-foreground">
               {row.original.department}
             </div>
@@ -518,7 +524,6 @@ export default function DailyAttendancePage() {
         facetedFilters={facetedFilters}
         dateField="date"
         exportModule="Daily Attendance"
-        onRowClick={setSelected}
       />
 
       {/* Manual Override Dialog */}

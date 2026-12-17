@@ -177,7 +177,13 @@ export default function LeaveRequestsPage() {
         ),
         cell: ({ row }) => (
           <div>
-            <div className="font-medium">{row.original.userName}</div>
+            <button
+              type="button"
+              onClick={() => setSelected(row.original)}
+              className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+            >
+              {row.original.userName}
+            </button>
             <div className="text-xs text-muted-foreground">
               {row.original.department}
             </div>
@@ -319,7 +325,6 @@ export default function LeaveRequestsPage() {
         facetedFilters={facetedFilters}
         dateField="startDate"
         exportModule="Leave Requests"
-        onRowClick={setSelected}
       />
 
       {/* Detail Sheet */}

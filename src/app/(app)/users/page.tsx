@@ -95,9 +95,12 @@ export default function UsersPage() {
           <DataTableColumnHeader column={column} title="Emp-ID" />
         ),
         cell: ({ row }) => (
-          <span className="whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
+          <Link
+            href={`/users/${row.original.id}`}
+            className="whitespace-nowrap font-mono text-xs font-medium text-primary hover:underline"
+          >
             {getEmpId(row.original)}
-          </span>
+          </Link>
         ),
       },
       {
@@ -331,7 +334,6 @@ export default function UsersPage() {
         searchPlaceholder="Search staff by emp-id, name, email, department..."
         facetedFilters={facetedFilters}
         exportModule="Users Directory"
-        onRowClick={(row) => router.push(`/users/${row.id}`)}
       />
 
       <UserFormDrawer

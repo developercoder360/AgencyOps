@@ -491,13 +491,21 @@ export function QaDashboardClient() {
             return (
               <div className="min-w-[200px] max-w-[320px]">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[11px] text-muted-foreground">
+                  <button
+                    type="button"
+                    onClick={() => openTask(task.id)}
+                    className="font-mono text-[11px] font-semibold text-primary hover:underline cursor-pointer text-left"
+                  >
                     {task.code}
-                  </span>
+                  </button>
                 </div>
-                <div className="truncate font-medium text-foreground">
+                <button
+                  type="button"
+                  onClick={() => openTask(task.id)}
+                  className="block w-full truncate font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+                >
                   {task.title}
-                </div>
+                </button>
               </div>
             )
           },
@@ -656,7 +664,7 @@ export function QaDashboardClient() {
 
       return cols
     },
-    [userById]
+    [userById, openTask]
   )
 
   const defaultTaskColumns = React.useMemo(
@@ -1004,7 +1012,6 @@ export function QaDashboardClient() {
                 columns={defaultTaskColumns}
                 data={noQaTasks}
                 searchPlaceholder="Search tasks without QA review..."
-                onRowClick={(row) => openTask(row.task.id)}
                 emptyTitle="No unreviewed tasks"
                 emptyDescription="All tasks in this date range have entered or completed QA review."
               />
@@ -1016,7 +1023,6 @@ export function QaDashboardClient() {
                 columns={defaultTaskColumns}
                 data={underQaTasks}
                 searchPlaceholder="Search tasks under QA review..."
-                onRowClick={(row) => openTask(row.task.id)}
                 emptyTitle="No tasks under QA review"
                 emptyDescription="There are currently no tasks waiting in the QA review queue."
               />
@@ -1028,7 +1034,6 @@ export function QaDashboardClient() {
                 columns={failedTaskColumns}
                 data={qaFailedTasks}
                 searchPlaceholder="Search QA failed tasks..."
-                onRowClick={(row) => openTask(row.task.id)}
                 emptyTitle="No QA failed tasks"
                 emptyDescription="No tasks failed QA in the selected date range."
               />
@@ -1040,7 +1045,6 @@ export function QaDashboardClient() {
                 columns={defaultTaskColumns}
                 data={qaPassTasks}
                 searchPlaceholder="Search QA passed tasks..."
-                onRowClick={(row) => openTask(row.task.id)}
                 emptyTitle="No QA passed tasks"
                 emptyDescription="No tasks have passed QA in the selected date range."
               />
@@ -1052,7 +1056,6 @@ export function QaDashboardClient() {
                 columns={revisionTaskColumns}
                 data={unresolvedRevisionTasks}
                 searchPlaceholder="Search tasks with unresolved revisions..."
-                onRowClick={(row) => openTask(row.task.id)}
                 emptyTitle="No unresolved revisions"
                 emptyDescription="There are no tasks in revision / Re-Draw status for this date range."
               />

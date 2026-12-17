@@ -358,9 +358,13 @@ export function ProjectTasksView({
           <DataTableColumnHeader column={column} title="Code" />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => onOpenTask(row.original.id)}
+            className="font-mono text-xs font-semibold text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.code}
-          </span>
+          </button>
         ),
       },
       {
@@ -378,9 +382,13 @@ export function ProjectTasksView({
 
           return (
             <div className="max-w-[280px] space-y-1">
-              <div className="truncate font-medium text-foreground">
+              <button
+                type="button"
+                onClick={() => onOpenTask(row.original.id)}
+                className="block w-full truncate font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+              >
                 {row.original.title}
-              </div>
+              </button>
               <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
                 <span
                   title={`${revs.length} revisions (${openRevisions} open)${redrawCount > 0 ? ` · ${redrawCount} Re-Draw` : ""}`}
@@ -1173,7 +1181,6 @@ export function ProjectTasksView({
           hasExtraFilters={activeExtraFilterCount > 0}
           onResetExtraFilters={resetExtraTableFilters}
           exportModule="Tasks"
-          onRowClick={(task) => onOpenTask(task.id)}
         />
       )}
 

@@ -7,7 +7,6 @@ import {
   getFacetedRowModel,
   getFacetedUniqueValues,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
@@ -22,8 +21,6 @@ import {
   CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Columns3,
   Download,
   Inbox,
@@ -66,6 +63,7 @@ import {
 import { ExportDialog, type ExportColumnOption } from "./export-dialog"
 import { FacetedFilterPopover } from "./faceted-filter"
 import type { FacetedFilterConfig } from "./types"
+import { useKeysetPagination } from "./use-keyset-pagination"
 
 function toIsoDate(date: Date): string {
   const y = date.getFullYear()
@@ -149,20 +147,35 @@ export function DataTable<TData, TValue>({
     })
   }, [data, dateField, dateRange])
 
+  const pageRowsRef = React.useRef<{ id: string; getIsSelected: () => boolean }[]>([])
+
   const mergedColumns = React.useMemo<ColumnDef<TData, TValue>[]>(() => {
     if (!enableRowSelection) return columns
     const selectColumn: ColumnDef<TData, TValue> = {
       id: "select",
-      header: ({ table }) => (
-        <Checkbox
-          checked={
-            table.getIsAllPageRowsSelected() ||
-            (table.getIsSomePageRowsSelected() && "indeterminate")
-          }
-          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all rows on page"
-        />
-      ),
+      header: () => {
+        const currentRows = pageRowsRef.current
+        const allSelected =
+          currentRows.length > 0 && currentRows.every((r) => r.getIsSelected())
+        const someSelected =
+          currentRows.some((r) => r.getIsSelected()) && !allSelected
+        return (
+          <Checkbox
+            checked={allSelected || (someSelected && "indeterminate")}
+            onCheckedChange={(value) => {
+              setRowSelection((prev) => {
+                const next = { ...prev }
+                for (const r of currentRows) {
+                  if (value) next[r.id] = true
+                  else delete next[r.id]
+                }
+                return next
+              })
+            }}
+            aria-label="Select all rows on page"
+          />
+        )
+      },
       cell: ({ row }) => (
         <div
           onClick={(e) => e.stopPropagation()}
@@ -217,11 +230,6 @@ export function DataTable<TData, TValue>({
       columnVisibility,
       rowSelection,
     },
-    initialState: {
-      pagination: {
-        pageSize: defaultPageSize,
-      },
-    },
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
     onGlobalFilterChange: setGlobalFilter,
@@ -230,10 +238,45 @@ export function DataTable<TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getFacetedRowModel: getFacetedRowModel(),
     getFacetedUniqueValues: getFacetedUniqueValues(),
   })
+
+  const sortedAndFilteredRows = table.getRowModel().rows
+  const keysetResetKey = React.useMemo(
+    () =>
+      JSON.stringify({
+        sorting,
+        columnFilters,
+        globalFilter,
+        from: dateRange?.from?.getTime() ?? null,
+        to: dateRange?.to?.getTime() ?? null,
+        len: dateFilteredData.length,
+      }),
+    [sorting, columnFilters, globalFilter, dateRange, dateFilteredData.length]
+  )
+  const getRowKey = React.useCallback(
+    (row: (typeof sortedAndFilteredRows)[number]) => row.id,
+    []
+  )
+  const {
+    pageRows,
+    pageSize,
+    setPageSize,
+    hasPreviousPage,
+    hasNextPage,
+    goToPrevious,
+    goToNext,
+    startItem,
+    endItem,
+    totalCount,
+  } = useKeysetPagination({
+    rows: sortedAndFilteredRows,
+    getRowKey,
+    defaultPageSize,
+    resetKey: keysetResetKey,
+  })
+  pageRowsRef.current = pageRows
 
   const exportColumns = React.useMemo<ExportColumnOption[]>(
     () =>
@@ -478,8 +521,8 @@ export function DataTable<TData, TValue>({
                     ))}
                   </TableRow>
                 ))
-              ) : table.getRowModel().rows.length > 0 ? (
-                table.getRowModel().rows.map((row) => (
+              ) : pageRows.length > 0 ? (
+                pageRows.map((row) => (
                   <TableRow
                     key={row.id}
                     data-state={row.getIsSelected() ? "selected" : undefined}
@@ -558,7 +601,7 @@ export function DataTable<TData, TValue>({
         </div>
       </div>
 
-      {/* Pagination footer */}
+      {/* Keyset pagination footer */}
       <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs text-muted-foreground">
           {enableRowSelection ? (
@@ -572,12 +615,16 @@ export function DataTable<TData, TValue>({
               </span>{" "}
               row(s) selected
             </>
+          ) : totalCount === 0 ? (
+            "Showing 0 record(s)"
           ) : (
             <>
               Showing{" "}
               <span className="font-medium text-foreground">
-                {filteredRows.length}
+                {startItem}–{endItem}
               </span>{" "}
+              of{" "}
+              <span className="font-medium text-foreground">{totalCount}</span>{" "}
               record(s)
             </>
           )}
@@ -587,8 +634,8 @@ export function DataTable<TData, TValue>({
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">Rows per page</span>
             <Select
-              value={String(table.getState().pagination.pageSize)}
-              onValueChange={(value) => table.setPageSize(Number(value))}
+              value={String(pageSize)}
+              onValueChange={(value) => setPageSize(Number(value))}
             >
               <SelectTrigger
                 aria-label="Rows per page"
@@ -607,50 +654,33 @@ export function DataTable<TData, TValue>({
           </div>
 
           <div className="text-xs font-medium tabular-nums">
-            Page {table.getState().pagination.pageIndex + 1} of{" "}
-            {Math.max(1, table.getPageCount())}
+            {totalCount === 0 ? "0 of 0" : `${startItem}–${endItem} of ${totalCount}`}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
-              size="icon-sm"
-              onClick={() => table.setPageIndex(0)}
-              disabled={!table.getCanPreviousPage()}
-              aria-label="First page"
-            >
-              <ChevronsLeft className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
+              size="sm"
+              className="h-8 gap-1 px-2.5 text-xs"
+              onClick={goToPrevious}
+              disabled={!hasPreviousPage}
               aria-label="Previous page"
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-3.5" />
+              <span>Previous</span>
             </Button>
             <Button
               type="button"
               variant="outline"
-              size="icon-sm"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
+              size="sm"
+              className="h-8 gap-1 px-2.5 text-xs"
+              onClick={goToNext}
+              disabled={!hasNextPage}
               aria-label="Next page"
             >
-              <ChevronRight className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-              disabled={!table.getCanNextPage()}
-              aria-label="Last page"
-            >
-              <ChevronsRight className="size-4" />
+              <span>Next</span>
+              <ChevronRight className="size-3.5" />
             </Button>
           </div>
         </div>

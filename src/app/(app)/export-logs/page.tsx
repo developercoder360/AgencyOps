@@ -71,9 +71,13 @@ export default function ExportLogsPage() {
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="size-4 shrink-0 text-primary" />
             <div>
-              <div className="font-mono text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setSelected(row.original)}
+                className="font-mono text-xs font-medium text-primary hover:underline cursor-pointer text-left"
+              >
                 {row.original.fileName}
-              </div>
+              </button>
               <div className="text-[11px] text-muted-foreground">
                 {row.original.module}
               </div>
@@ -216,7 +220,6 @@ export default function ExportLogsPage() {
         searchPlaceholder="Search export files, module, user..."
         facetedFilters={facetedFilters}
         exportModule="Export Audit Logs"
-        onRowClick={setSelected}
       />
 
       {/* Detail Sheet */}

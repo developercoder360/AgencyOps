@@ -366,9 +366,16 @@ export default function InvoicesPage() {
           <DataTableColumnHeader column={column} title="Invoice #" />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <button
+            type="button"
+            onClick={() => {
+              setIsEditingSelected(false)
+              setSelectedInvoice(row.original)
+            }}
+            className="font-mono text-xs font-semibold text-primary hover:underline cursor-pointer text-left"
+          >
             {row.original.invoiceNumber}
-          </span>
+          </button>
         ),
       },
       {
@@ -378,7 +385,16 @@ export default function InvoicesPage() {
         ),
         cell: ({ row }) => (
           <div>
-            <div className="font-medium">{row.original.clientName}</div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditingSelected(false)
+                setSelectedInvoice(row.original)
+              }}
+              className="font-medium text-foreground hover:text-primary hover:underline cursor-pointer text-left"
+            >
+              {row.original.clientName}
+            </button>
             <div className="text-xs text-muted-foreground">
               {row.original.clientEmail}
             </div>
@@ -605,10 +621,6 @@ export default function InvoicesPage() {
         facetedFilters={facetedFilters}
         dateField="issuedAt"
         exportModule="Invoices"
-        onRowClick={(inv) => {
-          setIsEditingSelected(false)
-          setSelectedInvoice(inv)
-        }}
       />
 
       {/* Invoice Detail / Edit Sheet */}

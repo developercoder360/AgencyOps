@@ -4,7 +4,6 @@ import * as React from "react"
 import {
   flexRender,
   getCoreRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
@@ -13,8 +12,6 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Copy,
   Edit3,
   Flag,
@@ -24,7 +21,7 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react"
-import { DataTableColumnHeader } from "@/components/data-table"
+import { DataTableColumnHeader, useKeysetPagination } from "@/components/data-table"
 import { PRIORITY_META, TASK_STATUSES } from "@/components/delivery/task-detail"
 import { AvatarGroup, StatusBadge } from "@/components/shared"
 import { Badge } from "@/components/ui/badge"
@@ -412,19 +409,37 @@ export function TaskTable({
     data: tasks,
     columns,
     state: { sorting },
-    initialState: { pagination: { pageSize: 10 } },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
   })
 
-  const pageIndex = table.getState().pagination.pageIndex
-  const pageSize = table.getState().pagination.pageSize
-  const totalCount = tasks.length
-  const startItem = totalCount === 0 ? 0 : pageIndex * pageSize + 1
-  const endItem = Math.min((pageIndex + 1) * pageSize, totalCount)
-  const pageRows = table.getRowModel().rows
+  const sortedRows = table.getRowModel().rows
+  const keysetResetKey = React.useMemo(
+    () => JSON.stringify({ sorting, len: tasks.length }),
+    [sorting, tasks.length]
+  )
+  const getRowKey = React.useCallback(
+    (row: (typeof sortedRows)[number]) => row.original.id,
+    []
+  )
+  const {
+    pageRows,
+    pageSize,
+    setPageSize,
+    hasPreviousPage,
+    hasNextPage,
+    goToPrevious,
+    goToNext,
+    startItem,
+    endItem,
+    totalCount,
+  } = useKeysetPagination({
+    rows: sortedRows,
+    getRowKey,
+    defaultPageSize: 10,
+    resetKey: keysetResetKey,
+  })
 
   return (
     <div className="space-y-3">
@@ -549,7 +564,7 @@ export function TaskTable({
               <span className="text-muted-foreground">Rows</span>
               <Select
                 value={String(pageSize)}
-                onValueChange={(v) => table.setPageSize(Number(v))}
+                onValueChange={(v) => setPageSize(Number(v))}
               >
                 <SelectTrigger
                   className="h-7.5 w-16 text-xs"
@@ -568,56 +583,33 @@ export function TaskTable({
             </div>
 
             <span className="text-muted-foreground tabular-nums">
-              Page{" "}
-              <span className="font-medium text-foreground">
-                {pageIndex + 1}
-              </span>{" "}
-              of{" "}
-              <span className="font-medium text-foreground">
-                {Math.max(1, table.getPageCount())}
-              </span>
+              {totalCount === 0 ? "0 of 0" : `${startItem}–${endItem} of ${totalCount}`}
             </span>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
-                size="icon-xs"
-                aria-label="First page"
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.setPageIndex(0)}
-              >
-                <ChevronsLeft className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
+                size="xs"
+                className="gap-1 px-2"
                 aria-label="Previous page"
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.previousPage()}
+                disabled={!hasPreviousPage}
+                onClick={goToPrevious}
               >
                 <ChevronLeft className="size-3.5" />
+                <span>Previous</span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                size="icon-xs"
+                size="xs"
+                className="gap-1 px-2"
                 aria-label="Next page"
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.nextPage()}
+                disabled={!hasNextPage}
+                onClick={goToNext}
               >
+                <span>Next</span>
                 <ChevronRight className="size-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-xs"
-                aria-label="Last page"
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-              >
-                <ChevronsRight className="size-3.5" />
               </Button>
             </div>
           </div>
