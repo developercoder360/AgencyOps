@@ -662,20 +662,14 @@ function LeadsPageContent() {
                 <div className="space-y-2.5 pt-2">
                   <Tabs defaultValue="invoices" className="w-full space-y-3 grid">
                     <TabsList className="grid w-full grid-cols-2 !h-auto p-1 bg-muted/80 rounded-xl">
-                      <TabsTrigger
-                        value="invoices"
-                        className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                      >
+                      <TabsTrigger value="invoices" >
                         <FileText className="size-3.5" />
                         <span>Invoices</span>
                         <Badge variant="secondary" className="px-1.5 py-0 text-[10px] h-4 leading-none">
                           {leadInvoices.length}
                         </Badge>
                       </TabsTrigger>
-                      <TabsTrigger
-                        value="projects"
-                        className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                      >
+                      <TabsTrigger value="projects" >
                         <FolderKanban className="size-3.5" />
                         <span>Projects</span>
                         <Badge variant="secondary" className="px-1.5 py-0 text-[10px] h-4 leading-none">

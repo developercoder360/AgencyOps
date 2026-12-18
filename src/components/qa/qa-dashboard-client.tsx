@@ -934,22 +934,22 @@ export function QaDashboardClient() {
         <CardContent className="pt-6">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <div className="overflow-x-auto pb-2">
-              <TabsList className="h-auto flex-wrap justify-start gap-1 bg-muted/70 p-1">
-                <TabsTrigger value="no-qa" className="gap-1.5 px-3 py-1.5 text-xs sm:text-sm">
+              <TabsList className="">
+                <TabsTrigger value="no-qa" >
                   <span>No QA</span>
                   <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
                     {noQaTasks.length}
                   </Badge>
                 </TabsTrigger>
 
-                <TabsTrigger value="under-qa" className="gap-1.5 px-3 py-1.5 text-xs sm:text-sm">
+                <TabsTrigger value="under-qa" >
                   <span>Under QA Review</span>
                   <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
                     {underQaTasks.length}
                   </Badge>
                 </TabsTrigger>
 
-                <TabsTrigger value="qa-failed" className="gap-1.5 px-3 py-1.5 text-xs sm:text-sm">
+                <TabsTrigger value="qa-failed" >
                   <span>QA Failed</span>
                   <Badge
                     variant="secondary"

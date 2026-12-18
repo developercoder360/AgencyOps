@@ -95,7 +95,7 @@ export default function TwoFactorAuthenticationPage() {
 
             <Button
               type="submit"
-              className="h-10 w-full rounded-lg bg-[#0062CB] text-sm font-medium text-white transition-all duration-200 hover:bg-[#004FA3] active:scale-[0.99]"
+              className="h-10 w-full rounded-lg text-sm font-medium text-white transition-all duration-200"
             >
               Verify & Continue
             </Button>
@@ -135,35 +135,14 @@ export default function TwoFactorAuthenticationPage() {
 
             <Button
               type="submit"
-              className="h-10 w-full rounded-lg bg-[#0062CB] text-sm font-medium text-white transition-all duration-200 hover:bg-[#004FA3] active:scale-[0.99]"
+              className="h-10 w-full rounded-lg text-sm font-medium text-white transition-all duration-200"
             >
               Sign in with Recovery Code
             </Button>
           </form>
         </TabsContent>
       </Tabs>
-
-      {/* Helper Links (2 stacked lines, left-aligned) */}
-      <div className="mt-4 space-y-1 text-xs text-muted-foreground">
-        <p>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1 font-semibold text-foreground transition-colors hover:text-primary"
-          >
-            <ArrowLeft className="size-3.5" />
-            Back to Sign in
-          </Link>
-        </p>
-        <p>
-          Manage authenticator?{" "}
-          <Link
-            href="/settings/security"
-            className="font-semibold text-foreground transition-colors hover:text-primary"
-          >
-            2FA Settings
-          </Link>
-        </p>
-      </div>
+      
     </AuthSplitShell>
   )
 }

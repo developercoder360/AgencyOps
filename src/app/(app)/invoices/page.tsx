@@ -921,10 +921,10 @@ export default function InvoicesPage() {
                     </h3>
                     <Tabs defaultValue="transaction" className="w-full">
                       <TabsList className="grid w-full grid-cols-2">
-                        <TabsTrigger value="transaction" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+                        <TabsTrigger value="transaction">
                           Transaction ({transactionActivityEvents.length})
                         </TabsTrigger>
-                        <TabsTrigger value="all" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+                        <TabsTrigger value="all">
                           All Activity ({allActivityEvents.length})
                         </TabsTrigger>
                       </TabsList>

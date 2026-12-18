@@ -750,22 +750,22 @@ export function User360Client({ user }: { user: StaffUser }) {
       {/* User Tabs */}
       <Tabs defaultValue="attendance" className="w-full space-y-3 grid">
         <TabsList className="grid w-full lg:grid-cols-6 grid-cols-2 !h-auto p-1 bg-muted/80 rounded-xl">
-          <TabsTrigger value="attendance" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="attendance">
             Attendance ({filteredAttendance.length})
           </TabsTrigger>
-          <TabsTrigger value="leave" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="leave">
             Leave Balance
           </TabsTrigger>
-          <TabsTrigger value="sales" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="sales">
             Sales Performance ({userTransactions.length})
           </TabsTrigger>
-          <TabsTrigger value="projects" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="projects">
             Active Projects ({activeProjects.length})
           </TabsTrigger>
-          <TabsTrigger value="leads" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="leads">
             Recently Leads ({recentLeads.length})
           </TabsTrigger>
-          <TabsTrigger value="permissions" className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate">
+          <TabsTrigger value="permissions">
             Permissions
           </TabsTrigger>
         </TabsList>

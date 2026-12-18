@@ -595,10 +595,7 @@ export default function BrandsPage() {
               {/* Fully responsive Tabs container for all screen sizes */}
               <Tabs defaultValue="stripe" className="w-full pt-1">
                 <TabsList className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 w-full !h-auto bg-muted/70 rounded-xl">
-                  <TabsTrigger
-                    value="stripe"
-                    className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                  >
+                  <TabsTrigger value="stripe" >
                     <span>Stripe</span>
                     {hasStripe && (
                       <span
@@ -607,10 +604,7 @@ export default function BrandsPage() {
                       />
                     )}
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="authorizeNet"
-                    className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                  >
+                  <TabsTrigger value="authorizeNet" >
                     <span>Authorize.Net</span>
                     {hasAuthNet && (
                       <span
@@ -619,10 +613,7 @@ export default function BrandsPage() {
                       />
                     )}
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="nmi"
-                    className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                  >
+                  <TabsTrigger value="nmi" >
                     <span>NMI</span>
                     {hasNmi && (
                       <span
@@ -631,10 +622,7 @@ export default function BrandsPage() {
                       />
                     )}
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="square"
-                    className="h-8.5 px-2 text-xs font-medium rounded-lg data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm transition-all flex items-center justify-center gap-1.5 truncate"
-                  >
+                  <TabsTrigger value="square" >
                     <span>Square</span>
                     {hasSquare && (
                       <span
