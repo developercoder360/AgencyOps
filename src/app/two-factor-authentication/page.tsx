@@ -63,7 +63,7 @@ export default function TwoFactorAuthenticationPage() {
 
         <TabsContent
           value="totp"
-          className="mt-5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+          className="mt-5"
         >
           <form
             onSubmit={otpForm.handleSubmit(onVerifyOtp)}
@@ -104,7 +104,7 @@ export default function TwoFactorAuthenticationPage() {
 
         <TabsContent
           value="recovery"
-          className="mt-5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+          className="mt-5"
         >
           <form
             onSubmit={recoveryForm.handleSubmit(onVerifyRecovery)}
