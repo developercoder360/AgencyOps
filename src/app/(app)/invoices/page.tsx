@@ -633,21 +633,24 @@ export default function InvoicesPage() {
           }
         }}
       >
-        <SheetContent side="right" className="overflow-y-auto sm:max-w-xl">
+        <SheetContent
+          side="right"
+          className="flex w-full max-w-[100vw] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl lg:max-w-3xl"
+        >
           {selectedInvoice ? (
             isEditingSelected &&
             (isOfflineMerchant(selectedInvoice.gateway) ||
               selectedInvoice.status === "Processing" ||
               selectedInvoice.status === "Expired") ? (
               <>
-                <SheetHeader className="border-b border-border pb-3">
+                <SheetHeader className="shrink-0 border-b border-border bg-background/95 px-6 py-5 pr-14">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="font-mono">
                       {selectedInvoice.invoiceNumber}
                     </Badge>
                     <StatusBadge status={selectedInvoice.status} />
                   </div>
-                  <SheetTitle className="mt-1">
+                  <SheetTitle className="mt-1.5 text-lg">
                     Edit {selectedInvoice.invoiceNumber}
                   </SheetTitle>
                   <SheetDescription>
@@ -678,7 +681,7 @@ export default function InvoicesPage() {
               </>
             ) : (
               <>
-                <SheetHeader className="border-b border-border pb-4">
+                <SheetHeader className="shrink-0 border-b border-border bg-background/95 px-6 py-5 pr-14">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline" className="font-mono">
                       {selectedInvoice.invoiceNumber}
@@ -686,16 +689,31 @@ export default function InvoicesPage() {
                     <GatewayBadge gateway={selectedInvoice.gateway} />
                     <StatusBadge status={selectedInvoice.status} />
                   </div>
-                  <SheetTitle className="mt-1 text-xl">
-                    {selectedInvoice.clientName}
-                  </SheetTitle>
-                  <SheetDescription>
-                    {selectedInvoice.clientEmail}
-                  </SheetDescription>
+                  <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+                    <div className="min-w-0">
+                      <SheetTitle className="text-xl font-semibold tracking-tight">
+                        {selectedInvoice.clientName}
+                      </SheetTitle>
+                      <SheetDescription className="mt-0.5 truncate">
+                        {selectedInvoice.clientEmail}
+                      </SheetDescription>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                        Total Due
+                      </div>
+                      <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                        {formatCurrency(
+                          selectedInvoice.total,
+                          selectedInvoice.currency
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </SheetHeader>
 
-                <div className="space-y-6 p-4">
-                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3.5 text-xs sm:grid-cols-3">
+                <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+                  <div className="grid grid-cols-2 gap-4 rounded-xl border border-border bg-muted/30 p-4 text-xs sm:grid-cols-3">
                     <div>
                       <div className="text-muted-foreground">Brand</div>
                       <div className="mt-1">
@@ -739,6 +757,15 @@ export default function InvoicesPage() {
                       <div className="text-muted-foreground">Due Date</div>
                       <div className="mt-0.5 font-medium tabular-nums">
                         {selectedInvoice.dueDate}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Created By</div>
+                      <div className="mt-0.5 truncate font-medium">
+                        {selectedInvoice.createdBy ||
+                          users.find((u) => u.id === selectedInvoice.salesRepId)
+                            ?.name ||
+                          "—"}
                       </div>
                     </div>
                   </div>
@@ -920,11 +947,17 @@ export default function InvoicesPage() {
                       Invoice Activity Timeline
                     </h3>
                     <Tabs defaultValue="transaction" className="w-full">
-                      <TabsList className="grid w-full grid-cols-2">
-                        <TabsTrigger value="transaction">
+                      <TabsList className="grid w-full grid-cols-2 items-center p-1 group-data-horizontal/tabs:h-10">
+                        <TabsTrigger
+                          value="transaction"
+                          className="h-full w-full justify-center"
+                        >
                           Transaction ({transactionActivityEvents.length})
                         </TabsTrigger>
-                        <TabsTrigger value="all">
+                        <TabsTrigger
+                          value="all"
+                          className="h-full w-full justify-center"
+                        >
                           All Activity ({allActivityEvents.length})
                         </TabsTrigger>
                       </TabsList>
@@ -944,7 +977,7 @@ export default function InvoicesPage() {
                   </div>
                 </div>
 
-                <SheetFooter className="flex-row flex-wrap justify-between gap-2 border-t border-border pt-4 sm:justify-between">
+                <SheetFooter className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-6 py-4 sm:justify-between">
                   <Button
                     type="button"
                     variant="ghost"
@@ -999,9 +1032,14 @@ export default function InvoicesPage() {
 
       {/* Invoice Create Sheet with Line-Item Editor & Live Total */}
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" className="overflow-y-auto sm:max-w-2xl">
-          <SheetHeader className="border-b border-border pb-3">
-            <SheetTitle>Create Multi-Currency Invoice</SheetTitle>
+        <SheetContent
+          side="right"
+          className="flex w-full max-w-[100vw] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl lg:max-w-3xl"
+        >
+          <SheetHeader className="shrink-0 border-b border-border bg-background/95 px-6 py-5 pr-14">
+            <SheetTitle className="text-lg">
+              Create Multi-Currency Invoice
+            </SheetTitle>
             <SheetDescription>
               Add services, taxes, and discount to generate a hosted checkout
               link.
@@ -1488,7 +1526,11 @@ function InvoiceForm({
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 p-4">
+    <form
+      onSubmit={form.handleSubmit(onSubmit)}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
       <div className="space-y-1.5">
         {editingInvoice ? (
           <div className="space-y-1.5">
@@ -1871,8 +1913,9 @@ function InvoiceForm({
           </span>
         </div>
       </div>
+      </div>
 
-      <SheetFooter className="px-0 pt-2">
+      <SheetFooter className="shrink-0 border-t border-border bg-background px-6 py-4">
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
@@ -1900,35 +1943,37 @@ function InvoiceTimelineList({
   }
 
   return (
-    <ol className="relative ml-2 max-h-64 space-y-4 overflow-y-auto border-l border-border pl-5 pr-2">
-      {events.map((evt, idx) => (
-        <li key={evt.id} className="relative">
-          <span
-            className={`absolute -left-[25px] top-1 size-2.5 rounded-full ring-4 ring-background ${
-              idx === events.length - 1
-                ? "bg-primary"
-                : "bg-muted-foreground/40"
-            }`}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <StatusBadge
-              status={evt.status === "Denied" ? "Access Denied" : evt.status}
-              showDot={false}
+    <div className="pl-3 pr-1">
+      <ol className="relative space-y-4 border-l border-border py-1 pl-5">
+        {events.map((evt, idx) => (
+          <li key={evt.id} className="relative">
+            <span
+              className={`absolute -left-[25.5px] top-1.5 size-2.5 rounded-full ring-4 ring-popover ${
+                idx === events.length - 1
+                  ? "bg-primary"
+                  : "bg-muted-foreground/40"
+              }`}
             />
-            <span className="text-[11px] tabular-nums text-muted-foreground">
-              {evt.timestamp}
-            </span>
-          </div>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {evt.title}
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">{evt.detail}</p>
-          <div className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
-            <User className="size-3" />
-            <span>{evt.actor}</span>
-          </div>
-        </li>
-      ))}
-    </ol>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <StatusBadge
+                status={evt.status === "Denied" ? "Access Denied" : evt.status}
+                showDot={false}
+              />
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {evt.timestamp}
+              </span>
+            </div>
+            <p className="mt-1 text-sm font-medium text-foreground">
+              {evt.title}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{evt.detail}</p>
+            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <User className="size-3 shrink-0" />
+              <span>{evt.actor}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

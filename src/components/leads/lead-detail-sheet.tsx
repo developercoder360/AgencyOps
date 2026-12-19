@@ -51,11 +51,12 @@ export function LeadDetailSheet({
   onDelete,
 }: LeadDetailSheetProps) {
   const { brands, cities, users, invoices, projects } = useStore()
-  const [showDrawerPassword, setShowDrawerPassword] = React.useState(false)
-
-  React.useEffect(() => {
-    if (!open) setShowDrawerPassword(false)
-  }, [open, lead?.id])
+  const [revealedPasswordLeadId, setRevealedPasswordLeadId] = React.useState<
+    string | null
+  >(null)
+  const showDrawerPassword = Boolean(
+    open && lead && revealedPasswordLeadId === lead.id
+  )
 
   const leadInvoices = React.useMemo(() => {
     if (!lead) return []
@@ -141,11 +142,11 @@ export function LeadDetailSheet({
     <Sheet open={open && Boolean(lead)} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full max-w-[100vw] overflow-y-auto sm:max-w-xl"
+        className="flex w-full max-w-[100vw] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl lg:max-w-3xl"
       >
         {lead ? (
           <>
-            <SheetHeader className="border-b border-border pb-4">
+            <SheetHeader className="shrink-0 border-b border-border bg-background/95 px-6 py-5 pr-14">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="font-mono">
                   {lead.code}
@@ -155,12 +156,36 @@ export function LeadDetailSheet({
                   brandName={lead.brandName}
                   brands={brands}
                 />
+                {lead.status ? <StatusBadge status={lead.status} /> : null}
               </div>
-              <SheetTitle className="mt-1 text-xl">{lead.name}</SheetTitle>
-              <SheetDescription>Acquired via {lead.source}</SheetDescription>
+              <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+                <div className="min-w-0">
+                  <SheetTitle className="text-xl font-semibold tracking-tight">
+                    {lead.name}
+                  </SheetTitle>
+                  <SheetDescription className="mt-0.5">
+                    Acquired via {lead.source}
+                  </SheetDescription>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    {leadRevenueStats.totalUsd > 0
+                      ? "Settled Revenue"
+                      : "Est. Value"}
+                  </div>
+                  <div className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                    {leadRevenueStats.totalUsd > 0
+                      ? formatCurrency(leadRevenueStats.totalUsd, "USD")
+                      : formatCurrency(
+                          lead.estimatedValue ?? 0,
+                          lead.currency || "USD"
+                        )}
+                  </div>
+                </div>
+              </div>
             </SheetHeader>
 
-            <div className="space-y-5 p-4">
+            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
               {/* Contact & Brand info */}
               <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5 text-xs sm:grid-cols-2">
                 <div className="flex items-center gap-2 text-foreground">
@@ -220,7 +245,11 @@ export function LeadDetailSheet({
                       variant="ghost"
                       size="icon"
                       className="size-7 text-muted-foreground hover:text-foreground"
-                      onClick={() => setShowDrawerPassword((v) => !v)}
+                      onClick={() =>
+                        setRevealedPasswordLeadId((prev) =>
+                          prev === lead.id ? null : lead.id
+                        )
+                      }
                       title={
                         showDrawerPassword ? "Hide password" : "Show password"
                       }
@@ -377,11 +406,11 @@ export function LeadDetailSheet({
 
               {/* Tabs of Invoices and Projects */}
               <div className="space-y-2.5 pt-2">
-                <Tabs defaultValue="invoices" className="grid w-full space-y-3">
-                  <TabsList className="grid !h-auto w-full grid-cols-2 rounded-xl bg-muted/80 p-1">
+                <Tabs defaultValue="invoices" className="w-full space-y-3">
+                  <TabsList className="grid w-full grid-cols-2 items-center rounded-xl bg-muted/80 p-1 group-data-horizontal/tabs:h-10">
                     <TabsTrigger
                       value="invoices"
-                      className="flex h-8.5 items-center justify-center gap-1.5 truncate rounded-lg px-2 text-xs font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                      className="h-full w-full justify-center"
                     >
                       <FileText className="size-3.5" />
                       <span>Invoices</span>
@@ -394,7 +423,7 @@ export function LeadDetailSheet({
                     </TabsTrigger>
                     <TabsTrigger
                       value="projects"
-                      className="flex h-8.5 items-center justify-center gap-1.5 truncate rounded-lg px-2 text-xs font-medium transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
+                      className="h-full w-full justify-center"
                     >
                       <FolderKanban className="size-3.5" />
                       <span>Projects</span>
@@ -461,7 +490,7 @@ export function LeadDetailSheet({
                           </div>
                         </div>
 
-                        <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1">
+                        <div className="space-y-2">
                           {leadInvoices.map((inv) => {
                             const saleType = inv.saleType || "Sale"
                             return (
@@ -528,7 +557,7 @@ export function LeadDetailSheet({
                     className="space-y-2 pt-1 focus-visible:outline-none"
                   >
                     {leadProjects.length > 0 ? (
-                      <div className="max-h-[320px] space-y-2 overflow-y-auto pr-1">
+                      <div className="space-y-2">
                         {leadProjects.map((p) => (
                           <div
                             key={p.id}
@@ -577,7 +606,7 @@ export function LeadDetailSheet({
             </div>
 
             {onEdit || onDelete ? (
-              <SheetFooter className="flex-row justify-between border-t border-border pt-4 sm:justify-between">
+              <SheetFooter className="shrink-0 flex-row items-center justify-between border-t border-border bg-background px-6 py-4 sm:justify-between">
                 {onDelete ? (
                   <Button
                     type="button"

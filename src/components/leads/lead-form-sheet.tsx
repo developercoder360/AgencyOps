@@ -413,7 +413,10 @@ export function LeadFormSheet({
 }: LeadFormSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full max-w-[100vw] overflow-y-auto sm:max-w-lg">
+      <SheetContent
+        side="right"
+        className="flex w-full max-w-[100vw] flex-col gap-0 overflow-hidden p-0 sm:w-full sm:max-w-2xl lg:max-w-3xl"
+      >
         {open ? (
           <LeadFormSheetBody
             key={editingLead?.id ?? formKey ?? "new"}
@@ -629,15 +632,19 @@ function LeadFormSheetBody({
 
   return (
     <>
-      <SheetHeader className="border-b border-border pb-3">
-        <SheetTitle>
+      <SheetHeader className="shrink-0 border-b border-border bg-background/95 px-6 py-5 pr-14">
+        <SheetTitle className="text-lg">
           {editingLead ? `Edit ${editingLead.code}` : "Create New Lead"}
         </SheetTitle>
         <SheetDescription>
           Capture client contact details, services requested, brand storefront, and location.
         </SheetDescription>
       </SheetHeader>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 p-4">
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
         <div className="space-y-1.5">
           <Label htmlFor="lead-name">Contact Name</Label>
           <Input
@@ -977,8 +984,9 @@ function LeadFormSheetBody({
             {...form.register("description")}
           />
         </div>
+        </div>
 
-        <SheetFooter className="px-0 pt-2">
+        <SheetFooter className="shrink-0 border-t border-border bg-background px-6 py-4">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
