@@ -385,7 +385,7 @@ export default function LeaveRequestsPage() {
               <p className="text-sm text-muted-foreground">
                 Before applying for leave, you must have at least one employee and one leave policy configured.
               </p>
-              <div className="flex flex-col gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 {missingUsers && (
                   <Button asChild variant="outline" size="sm">
                     <Link href="/users">Add Staff Member First</Link>
